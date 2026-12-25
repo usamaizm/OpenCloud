@@ -22,6 +22,7 @@ add_library(opencloud_core STATIC
     src/network/transport.c
     src/network/tcp.c
     src/network/protocol.c
+    src/cluster/membership.c
     src/platform/platform.c
 )
 target_include_directories(opencloud_core PUBLIC
@@ -47,7 +48,7 @@ if(BUILD_TESTING)
     target_link_libraries(opencloud_core_tests PRIVATE opencloud_core)
     add_test(NAME opencloud_core_tests COMMAND opencloud_core_tests)
 
-    add_executable(opencloud_cluster_tests tests/test_cluster.c src/cluster/membership.c)
+    add_executable(opencloud_cluster_tests tests/test_cluster.c)
     target_link_libraries(opencloud_cluster_tests PRIVATE opencloud_core)
     add_test(NAME opencloud_cluster_tests COMMAND opencloud_cluster_tests)
 
