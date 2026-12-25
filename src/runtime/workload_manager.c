@@ -78,10 +78,12 @@ opencloud_workload_manager_result opencloud_workload_manager_refresh(
         if (strcmp(record->spec.workload_id, workload_id) != 0) continue;
         if (record->state != OPENCLOUD_WORKLOAD_STATE_RUNNING)
             return OPENCLOUD_WORKLOAD_MANAGER_ERROR_STATE;
-        (void)opencloud_workload_manager_collect_output(manager, workload_id);
+        if (opencloud_workload_manager_collect_output(manager, workload_id) != OPENCLOUD_WORKLOAD_MANAGER_OK)
+            return OPENCLOUD_WORKLOAD_MANAGER_ERROR_BACKEND;
         if (opencloud_workload_poll(&record->process, &running, &exit_code) != OPENCLOUD_WORKLOAD_OK)
             return OPENCLOUD_WORKLOAD_MANAGER_ERROR_BACKEND;
-        (void)opencloud_workload_manager_collect_output(manager, workload_id);
+        if (opencloud_workload_manager_collect_output(manager, workload_id) != OPENCLOUD_WORKLOAD_MANAGER_OK)
+            return OPENCLOUD_WORKLOAD_MANAGER_ERROR_BACKEND;
         if (running == 0) {
             record->exit_code = exit_code;
             record->state = OPENCLOUD_WORKLOAD_STATE_EXITED;
@@ -108,10 +110,12 @@ opencloud_workload_manager_result opencloud_workload_manager_stop(
         }
         if (record->state != OPENCLOUD_WORKLOAD_STATE_RUNNING)
             return OPENCLOUD_WORKLOAD_MANAGER_ERROR_STATE;
-        (void)opencloud_workload_manager_collect_output(manager, workload_id);
+        if (opencloud_workload_manager_collect_output(manager, workload_id) != OPENCLOUD_WORKLOAD_MANAGER_OK)
+            return OPENCLOUD_WORKLOAD_MANAGER_ERROR_BACKEND;
         if (opencloud_workload_stop(&record->process) != OPENCLOUD_WORKLOAD_OK)
             return OPENCLOUD_WORKLOAD_MANAGER_ERROR_BACKEND;
-        (void)opencloud_workload_manager_collect_output(manager, workload_id);
+        if (opencloud_workload_manager_collect_output(manager, workload_id) != OPENCLOUD_WORKLOAD_MANAGER_OK)
+            return OPENCLOUD_WORKLOAD_MANAGER_ERROR_BACKEND;
         record->state = OPENCLOUD_WORKLOAD_STATE_STOPPED;
         record->finished_at = now_seconds;
         return OPENCLOUD_WORKLOAD_MANAGER_OK;
