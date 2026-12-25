@@ -4,7 +4,7 @@
 
 OpenCloud aims to make cloud infrastructure as approachable as running a local application: deploy it on one machine, then connect more machines and execution environments into a coordinated platform.
 
-> **Project status:** Early implementation / foundation stage. The current code is a small C17 starter executable and platform-identification library. Cluster management, workload orchestration, hypervisor integration, and bare-metal boot support are not implemented. OpenCloud is not production-ready.
+> **Project status:** Early implementation / foundation stage. The current code includes a C17 local node core with configuration validation, in-process lifecycle transitions, and basic platform capability reporting. It is not yet a daemon or distributed cluster. Workload orchestration, hypervisor integration, persistent identity, and bare-metal boot support are not implemented. OpenCloud is not production-ready.
 
 ## Vision
 
@@ -22,13 +22,19 @@ It should also be able to manage workloads across different backends, subject to
 
 ## Implementation
 
-The initial implementation uses **C17** with **CMake** and **CTest**. The first code milestone is a portable local executable that reports its version and compile-time platform information.
+The initial implementation uses **C17** with **CMake** and **CTest**.
 
 - C17 is the language baseline; C23 may be evaluated later.
 - GCC and Clang are initial compiler targets; MSVC compatibility is planned.
 - The portable core is kept separate from platform-specific code.
 - The initial core has no third-party runtime dependencies.
 - Hosted native execution is the first profile. Freestanding bare-metal support requires a separate runtime, startup, memory, driver, and recovery design.
+
+### Local node core
+
+The node API validates a small configuration, initializes node state, exposes explicit start/stop transitions, and reports compile-time OS/architecture/compiler plus logical CPU count where available. Memory capacity is deliberately reported as unknown until platform-specific collection is implemented.
+
+The default `local-node` ID is a development placeholder, not a secure or globally unique identity. Node configuration is currently in memory and is not persisted.
 
 ## Build from source
 
@@ -46,6 +52,7 @@ Run the executable:
 ./build/opencloud --help
 ./build/opencloud --version
 ./build/opencloud status
+./build/opencloud node info --id rack-a-node-01
 ```
 
 On Windows, run the generated `opencloud.exe` from the selected CMake build directory.
@@ -71,19 +78,19 @@ The design separates:
 - **Workload backends:** execution and lifecycle management for supported workload types.
 - **Operator interfaces:** CLI, dashboard, and APIs.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) and [DEPLOYMENT_MODEL.md](DEPLOYMENT_MODEL.md).
+See [ARCHITECTURE.md](ARCHITECTURE.md), [DEPLOYMENT_MODEL.md](DEPLOYMENT_MODEL.md), and [docs/NODE_CORE.md](docs/NODE_CORE.md).
 
 ## Roadmap
 
 - [x] C17 starter, CMake build, and initial tests.
-- [ ] Define portable node capability and adapter contracts.
-- [ ] Select and validate the first supported OS and CPU architecture.
-- [ ] Build a native node service and CLI.
-- [ ] Package the supported service as a container.
-- [ ] Add local workload lifecycle management.
-- [ ] Add secure node enrollment and remote management.
+- [x] Local node configuration validation and lifecycle API.
+- [x] Initial OS, architecture, compiler, and logical CPU reporting.
+- [ ] Persist node configuration and identity safely.
+- [ ] Collect memory and additional hardware capabilities.
+- [ ] Add structured logging, graceful process lifecycle, and native service integration.
+- [ ] Define secure node enrollment and remote management.
 - [ ] Introduce cluster coordination and capability-driven scheduling.
-- [ ] Add hypervisor, VM, and bare-metal provisioning adapters.
+- [ ] Add workload, hypervisor, VM, and bare-metal provisioning adapters.
 - [ ] Expand OS, architecture, edge, storage, and networking support.
 
 See [ROADMAP.md](ROADMAP.md). Items are goals, not claims of existing functionality.
