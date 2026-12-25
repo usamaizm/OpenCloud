@@ -8,6 +8,7 @@ extern "C" {
 #endif
 
 #define OPENCLOUD_WORKLOAD_MANAGER_CAPACITY 64U
+#define OPENCLOUD_WORKLOAD_OUTPUT_CAPACITY 4096U
 
 typedef enum opencloud_workload_state {
     OPENCLOUD_WORKLOAD_STATE_UNUSED = 0,
@@ -36,6 +37,9 @@ typedef struct opencloud_workload_record {
     uint64_t submitted_at;
     uint64_t started_at;
     uint64_t finished_at;
+    char output[OPENCLOUD_WORKLOAD_OUTPUT_CAPACITY];
+    size_t output_size;
+    int output_truncated;
 } opencloud_workload_record;
 
 /* The manager is an in-memory, single-owner registry. Callers must serialize
@@ -60,6 +64,7 @@ opencloud_workload_manager_result opencloud_workload_manager_refresh(
 opencloud_workload_manager_result opencloud_workload_manager_stop(
     opencloud_workload_manager *manager, const char *workload_id,
     uint64_t now_seconds);
+opencloud_workload_manager_result opencloud_workload_manager_collect_output(opencloud_workload_manager *manager, const char *workload_id);
 const opencloud_workload_record *opencloud_workload_manager_find(
     const opencloud_workload_manager *manager, const char *workload_id);
 const char *opencloud_workload_state_name(opencloud_workload_state state);
