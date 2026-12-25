@@ -41,8 +41,9 @@ A checkbox is complete only when code and tests support the claim. Platform supp
 
 ## Stage 3 — Workloads and adapters
 
-- [ ] Define versioned workload specifications and lifecycle contract.
-- [ ] Implement the first local workload backend.
+- [x] Define a version-1 workload specification and validation contract.
+- [x] Implement a POSIX local process backend using direct execve (no shell) with basic CPU-time/address-space limits.
+- [ ] Implement a native Windows process backend and equivalent job-object limits.
 - [ ] Add inspect, start, stop, restart, and logs.
 - [ ] Add native OS and container runtime adapters.
 - [ ] Test resource limits, failure recovery, and isolation boundaries.
