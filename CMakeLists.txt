@@ -79,6 +79,12 @@ if(BUILD_TESTING)
         target_compile_options(opencloud_workload_manager_tests PRIVATE -UNDEBUG)
         add_test(NAME opencloud_workload_manager_tests COMMAND opencloud_workload_manager_tests)
 
+        add_executable(opencloud_workload_service_tests tests/test_workload_service.c)
+        target_link_libraries(opencloud_workload_service_tests PRIVATE opencloud_core Threads::Threads)
+        target_compile_options(opencloud_workload_service_tests PRIVATE -UNDEBUG)
+        add_test(NAME opencloud_workload_service_tests COMMAND opencloud_workload_service_tests)
+        set_tests_properties(opencloud_workload_service_tests PROPERTIES TIMEOUT 30)
+
         add_executable(opencloud_cluster_service_tests tests/test_cluster_service.c)
         target_link_libraries(opencloud_cluster_service_tests PRIVATE opencloud_core Threads::Threads)
         target_compile_options(opencloud_cluster_service_tests PRIVATE -UNDEBUG)
