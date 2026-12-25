@@ -69,7 +69,7 @@ A coordinator must approve a node ID and its fingerprint locally before JOIN is 
 
 JOIN marks the approved peer ONLINE. HEARTBEAT refreshes its last-seen monotonic timestamp and can revive a STALE peer. LEAVE marks it OFFLINE. The caller periodically invokes `opencloud_cluster_expire()` with a monotonic clock value and heartbeat lease; peers beyond the lease become STALE. Use a monotonic clock, not wall-clock time.
 
-The current registry is an in-memory fixed-capacity table (64 peers). It is not persisted, replicated, or protected by internal locks. The application must serialize access, persist/reload approved identities securely, derive the authenticated fingerprint from the TLS connection configuration, and schedule expiration. The message helpers do not themselves run a network service or dispatch messages. There is no quorum, leader election, coordinator failover, or replay protection yet.
+The live membership and inventory state is an in-memory fixed-capacity table (64 peers); it is not persisted, replicated, or protected by internal locks. Approved node IDs and certificate fingerprints can be persisted separately through the strict trust-registry file API. The service currently loads that trust file at startup and handles one configured peer per process. The application must serialize access, derive the authenticated fingerprint from the TLS connection configuration, and schedule expiration. The message helpers do not themselves run a network service or dispatch messages. There is no quorum, leader election, coordinator failover, or replay protection yet.
 
 
 ## Running the initial coordinator/agent service
