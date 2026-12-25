@@ -27,7 +27,7 @@ Newly generated identity certificates carry CA:TRUE and keyCertSign/digitalSigna
 
 ## TLS channel
 
-The `opencloud_tls_channel_accept()` and `opencloud_tls_channel_connect()` functions wrap an already-connected TCP socket. Both sides present their own certificate and private key, load the other side's certificate as a trust anchor, require peer authentication, and compare the presented certificate's SHA-256 fingerprint against the operator-provided pin. TLS 1.3 is required.
+The `opencloud_tls_channel_accept()` and `opencloud_tls_channel_connect()` functions wrap an already-connected TCP socket. Both sides present their own certificate and private key, load the other side's certificate as a trust anchor, require peer authentication, and compare the presented certificate's SHA-256 fingerprint against the operator-provided pin. The multi-peer coordinator uses `opencloud_tls_channel_accept_bundle()` to validate against a PEM bundle and returns the authenticated fingerprint for approved-registry lookup. TLS 1.3 is required.
 
 The channel leaves socket creation, timeouts, reconnect policy, and socket ownership to the caller. The TLS wrapper currently requires the socket value to fit the descriptor accepted by OpenSSL's `SSL_set_fd`; validate this on platforms where native socket handles may be wider than an int.
 
@@ -52,7 +52,7 @@ On POSIX systems, CTest runs `opencloud_transport_tests`, which creates two inde
 
 - The coordinator is a blocking listener with one worker thread per approved peer (maximum 64); it is not an asynchronous event loop.
 - No protocol message catalogue, version negotiation, request correlation, or application authorization.
-- No automatic enrollment, certificate rotation, revocation, or trust-store management.
+- No automatic enrollment, certificate rotation, revocation, or automated trust-bundle refresh; operators manage the registry and PEM bundle.
 - No nonblocking I/O, outbound connect deadlines, rate limiting, backpressure, or audit logging. The agent has bounded reconnect/backoff.
 - No replay protection, role-based authorization, or production-grade service manager integration.
 - Inventory snapshots persist locally; no workload control messages are implemented.
@@ -63,11 +63,11 @@ Do not expose remote management until enrollment, authorization, message semanti
 
 ## Cluster membership protocol (initial core)
 
-The cluster core defines three version-1 message types: JOIN (0x0101), HEARTBEAT (0x0102), and LEAVE (0x0103). Each carries a fixed 160-byte payload: a 64-byte NUL-padded node ID followed by a 96-byte NUL-padded certificate fingerprint. This avoids dynamic allocation and gives deterministic payload bounds.
+The cluster core defines four version-1 message types: JOIN (0x0101), HEARTBEAT (0x0102), LEAVE (0x0103), and INVENTORY (0x0104). Each carries a fixed 160-byte payload: a 64-byte NUL-padded node ID followed by a 96-byte NUL-padded certificate fingerprint. This avoids dynamic allocation and gives deterministic payload bounds.
 
 A coordinator must approve a node ID and its fingerprint locally before JOIN is accepted. Applying a message also requires the caller to supply the fingerprint pinned during the TLS handshake; the payload fingerprint must match both that authenticated channel fingerprint and the coordinator's approved record. This prevents an authenticated peer from claiming another approved node's identity in the message body.
 
-JOIN marks the approved peer ONLINE. HEARTBEAT refreshes its last-seen monotonic timestamp and can revive a STALE peer. LEAVE marks it OFFLINE. The caller periodically invokes `opencloud_cluster_expire()` with a monotonic clock value and heartbeat lease; peers beyond the lease become STALE. Use a monotonic clock, not wall-clock time.
+JOIN marks the approved peer ONLINE. HEARTBEAT refreshes its last-seen monotonic timestamp and can revive a STALE peer. LEAVE marks it OFFLINE. The coordinator accept loop periodically invokes `opencloud_cluster_expire()` with a monotonic clock value and heartbeat lease; peers beyond the lease become STALE. Use a monotonic clock, not wall-clock time.
 
 The live membership table is an in-memory fixed-capacity registry (64 peers), protected by the coordinator's service mutex but not replicated. Approved node IDs and certificate fingerprints persist separately through the strict trust-registry file API. The multi-peer service loads that registry and dispatches concurrent authenticated connections. Inventory fields are persisted separately; ONLINE/STALE state is not restored across restarts. There is no quorum, leader election, coordinator failover, or replay protection yet.
 
