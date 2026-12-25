@@ -1,28 +1,24 @@
 # OpenCloud Node Core
 
-**Status:** Initial local-process implementation. This is not yet a daemon, remote agent, or production node identity system.
+**Status:** Early hosted local-node implementation. The foreground agent is experimental; this is not a remote cluster agent or production daemon.
 
-## Scope
+## Configuration and persistence
 
-The node core provides a small, platform-independent C API for:
+The C API validates node configuration and tracks explicit in-process lifecycle state. The CLI persists non-secret settings using a strict key/value file:
 
-- Validating a node configuration.
-- Assigning an operator-provided node ID and display name.
-- Discovering initial host platform information.
-- Reporting logical CPU count where supported.
-- Tracking explicit in-process lifecycle state.
+```ini
+node_id=server-01
+node_name=OpenCloud Server 01
+heartbeat_interval_seconds=30
+```
 
-It does not yet persist configuration or identity, collect memory capacity, run a heartbeat, communicate with a control plane, launch workloads, or acquire privileged host resources.
+Only the three documented keys are accepted. Duplicate and unknown keys are rejected. Node IDs accept letters, digits, dot, underscore, and hyphen. The default `local-node` is a development placeholder.
 
-## Configuration
-
-`opencloud_node_config_init()` supplies local-development defaults. Callers may override the ID and name. IDs and names must be non-empty, NUL-terminated strings that fit their fixed-size fields. Heartbeat interval must be between 1 and 3600 seconds.
-
-The default ID `local-node` is a development placeholder. Operators must assign unique IDs before multiple nodes are enrolled in a cluster. A configured ID is not proof of identity and is not a credential.
+The current writer is a basic file write, not an atomic transaction. The program does not enforce file ownership or permissions. Store configuration in a directory restricted to the intended operator/service account. Never store credentials in this file.
 
 ## Lifecycle
 
-The supported transitions are:
+Supported transitions:
 
 ```text
 UNINITIALIZED --init--> INITIALIZED --start--> RUNNING --stop--> STOPPED
@@ -31,14 +27,16 @@ UNINITIALIZED --init--> INITIALIZED --start--> RUNNING --stop--> STOPPED
                                                           start
 ```
 
-Invalid transitions return `OPENCLOUD_NODE_ERROR_INVALID_STATE`. Initialization does not start background threads, open sockets, write files, or acquire privileges.
+Invalid transitions return `OPENCLOUD_NODE_ERROR_INVALID_STATE`. Node initialization does not open sockets or acquire privileges.
 
 ## Capabilities
 
-The initial report contains compile-time OS, architecture, and compiler labels plus logical CPU count when the host API can provide it. A zero memory value means unknown/not yet implemented; consumers must not interpret it as zero physical memory.
+The current platform adapter reports OS, architecture, compiler, logical CPU count, and physical memory where supported by host APIs. Zero means unavailable or unknown. Physical memory is host-reported capacity; in containers it may not equal the effective cgroup/container memory limit.
 
-Capability values are observations, not authorization. A future adapter must separately declare supported operations and required privileges.
+Capabilities are observations, not authorization. A future adapter must separately declare supported operations and required privileges.
 
-## Next work
+## Identity and networking limitations
 
-Persistent identity and configuration, memory and device inventory, periodic health reporting, platform-specific node service integration, and authenticated enrollment are separate milestones.
+The configured node ID is an operator-assigned label, not a cryptographic identity. There are no keys, certificates, authenticated enrollment, network heartbeat, remote control, or cluster membership yet.
+
+See [AGENT.md](AGENT.md) for the foreground heartbeat loop and CLI usage.
