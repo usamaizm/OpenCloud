@@ -14,6 +14,7 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 add_library(opencloud_core STATIC
     src/core/version.c
+    src/core/node.c
     src/platform/platform.c
 )
 target_include_directories(opencloud_core
