@@ -9,20 +9,24 @@ This roadmap is staged around portable foundations. A checkbox means work is com
 - [x] Establish deployment-environment agnostic as a core principle.
 - [x] Select C17 as the initial implementation language baseline.
 - [x] Add a CMake-based starter executable and CTest smoke/unit tests.
-- [ ] Define node capability schema and adapter contract.
+- [x] Define initial node configuration and lifecycle API.
+- [x] Add initial OS, architecture, compiler, and logical CPU reporting.
+- [ ] Define the versioned node capability schema and adapter contract.
 - [ ] Define the first supported OS/CPU matrix and threat model.
-- [ ] Add CI builds for the first compiler/platform matrix.
+- [ ] Validate CI builds for the first compiler/platform matrix.
 
 ## Stage 1 — First native node
 
 **Goal:** OpenCloud runs as a local node process on a tested OS.
 
 - [x] Provide a minimal executable with help and version output.
-- [x] Detect and report compile-time OS and CPU architecture.
+- [x] Provide in-process node initialization, start, and stop transitions.
+- [x] Report operator-configurable node ID and basic host capabilities.
+- [ ] Persist node configuration and identity safely.
+- [ ] Collect memory, storage, device, and network capabilities.
 - [ ] Select and validate the first supported OS and CPU architecture target.
-- [ ] Implement configuration, structured logging, and graceful shutdown.
-- [ ] Report stable node identity, health, and measured capabilities.
-- [ ] Persist minimal local metadata and test recovery.
+- [ ] Implement structured logging and graceful process shutdown.
+- [ ] Add periodic health reporting and a real node service.
 - [ ] Add native service installation and lifecycle integration.
 
 ## Stage 2 — Portable build and packaging
