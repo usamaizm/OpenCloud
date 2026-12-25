@@ -14,6 +14,12 @@ Separate:
 
 These are related but independent dimensions.
 
+## Implementation portability
+
+The initial hosted implementation uses ISO C17 and CMake. Portable core code must avoid assumptions about a specific operating system, while OS-specific discovery and operations remain behind platform interfaces. GCC and Clang are the initial compiler targets; MSVC compatibility is planned and must be validated before it is claimed.
+
+A hosted C17 executable is not a freestanding bare-metal system. Bare-metal deployment requires a separate target profile covering boot/startup, memory management, hardware drivers, platform initialization, and recovery. It must be developed and tested as its own implementation track.
+
 ## Deployment forms
 
 | Form | Description | Key constraints |
