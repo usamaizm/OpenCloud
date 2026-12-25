@@ -1,0 +1,176 @@
+#include "opencloud/transport.h"
+
+#include <limits.h>
+#include <stdio.h>
+#include <string.h>
+#include <openssl/err.h>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
+#include <openssl/ssl.h>
+#include <openssl/x509.h>
+
+static int make_identity_path(char *output, size_t capacity,
+                              const char *directory, const char *filename)
+{
+    const size_t length = strlen(directory);
+    const char *separator = (length > 0U &&
+        (directory[length - 1U] == '/' || directory[length - 1U] == '\\')) ? "" : "/";
+    const int written = snprintf(output, capacity, "%s%s%s", directory, separator, filename);
+    return written > 0 && (size_t)written < capacity;
+}
+
+static int fingerprint_matches(X509 *certificate, const char *expected)
+{
+    unsigned char digest[EVP_MAX_MD_SIZE];
+    unsigned int length = 0U;
+    char actual[OPENCLOUD_IDENTITY_FINGERPRINT_MAX];
+    static const char hex[] = "0123456789ABCDEF";
+    size_t i;
+
+    if (certificate == NULL || expected == NULL ||
+        X509_digest(certificate, EVP_sha256(), digest, &length) != 1 ||
+        length != 32U) return 0;
+    for (i = 0U; i < (size_t)length; ++i) {
+        actual[i * 3U] = hex[digest[i] >> 4];
+        actual[i * 3U + 1U] = hex[digest[i] & 0x0fU];
+        actual[i * 3U + 2U] = (i + 1U == (size_t)length) ? '\0' : ':';
+    }
+    return strcmp(actual, expected) == 0;
+}
+
+static opencloud_transport_result channel_handshake(
+    opencloud_tls_channel *channel,
+    intptr_t socket_handle,
+    const char *identity_directory,
+    const char *trusted_peer_certificate,
+    const char *expected_peer_fingerprint,
+    int server
+)
+{
+    SSL_CTX *context = NULL;
+    SSL *session = NULL;
+    X509 *peer = NULL;
+    char key_path[1024];
+    char cert_path[1024];
+    int handshake_result;
+    opencloud_transport_result result = OPENCLOUD_TRANSPORT_ERROR_TLS;
+
+    if (channel == NULL || socket_handle < 0 || socket_handle > INT_MAX ||
+        identity_directory == NULL || trusted_peer_certificate == NULL ||
+        expected_peer_fingerprint == NULL ||
+        strlen(expected_peer_fingerprint) != 95U ||
+        !make_identity_path(key_path, sizeof(key_path), identity_directory, "node-key.pem") ||
+        !make_identity_path(cert_path, sizeof(cert_path), identity_directory, "node-cert.pem")) {
+        return OPENCLOUD_TRANSPORT_ERROR_ARGUMENT;
+    }
+    channel->context = NULL;
+    channel->session = NULL;
+
+    context = SSL_CTX_new(TLS_method());
+    if (context == NULL ||
+        SSL_CTX_set_min_proto_version(context, TLS1_3_VERSION) != 1 ||
+        SSL_CTX_use_certificate_chain_file(context, cert_path) != 1 ||
+        SSL_CTX_use_PrivateKey_file(context, key_path, SSL_FILETYPE_PEM) != 1 ||
+        SSL_CTX_check_private_key(context) != 1 ||
+        SSL_CTX_load_verify_locations(context, trusted_peer_certificate, NULL) != 1) {
+        goto cleanup;
+    }
+
+    SSL_CTX_set_verify(context,
+        SSL_VERIFY_PEER | (server ? SSL_VERIFY_FAIL_IF_NO_PEER_CERT : 0), NULL);
+    session = SSL_new(context);
+    if (session == NULL || SSL_set_fd(session, (int)socket_handle) != 1) goto cleanup;
+
+    handshake_result = server ? SSL_accept(session) : SSL_connect(session);
+    if (handshake_result != 1) goto cleanup;
+
+    peer = SSL_get_peer_certificate(session);
+    if (peer == NULL || !fingerprint_matches(peer, expected_peer_fingerprint)) {
+        result = OPENCLOUD_TRANSPORT_ERROR_PEER;
+        goto cleanup;
+    }
+
+    channel->context = context;
+    channel->session = session;
+    X509_free(peer);
+    return OPENCLOUD_TRANSPORT_OK;
+
+cleanup:
+    X509_free(peer);
+    SSL_free(session);
+    SSL_CTX_free(context);
+    return result;
+}
+
+opencloud_transport_result opencloud_tls_channel_accept(
+    opencloud_tls_channel *channel, intptr_t socket_handle,
+    const char *identity_directory, const char *trusted_peer_certificate,
+    const char *expected_peer_fingerprint)
+{
+    return channel_handshake(channel, socket_handle, identity_directory,
+        trusted_peer_certificate, expected_peer_fingerprint, 1);
+}
+
+opencloud_transport_result opencloud_tls_channel_connect(
+    opencloud_tls_channel *channel, intptr_t socket_handle,
+    const char *identity_directory, const char *trusted_peer_certificate,
+    const char *expected_peer_fingerprint)
+{
+    return channel_handshake(channel, socket_handle, identity_directory,
+        trusted_peer_certificate, expected_peer_fingerprint, 0);
+}
+
+opencloud_transport_result opencloud_tls_channel_write(
+    opencloud_tls_channel *channel, const void *data, size_t length)
+{
+    SSL *session;
+    size_t written = 0U;
+    if (channel == NULL || channel->session == NULL ||
+        (data == NULL && length != 0U) || length > (size_t)INT_MAX) {
+        return OPENCLOUD_TRANSPORT_ERROR_ARGUMENT;
+    }
+    session = (SSL *)channel->session;
+    if (SSL_write_ex(session, data, length, &written) != 1 || written != length) {
+        return OPENCLOUD_TRANSPORT_ERROR_IO;
+    }
+    return OPENCLOUD_TRANSPORT_OK;
+}
+
+opencloud_transport_result opencloud_tls_channel_read(
+    opencloud_tls_channel *channel, void *buffer, size_t capacity, size_t *bytes_read)
+{
+    SSL *session;
+    if (channel == NULL || channel->session == NULL || buffer == NULL ||
+        capacity == 0U || bytes_read == NULL) return OPENCLOUD_TRANSPORT_ERROR_ARGUMENT;
+    session = (SSL *)channel->session;
+    if (SSL_read_ex(session, buffer, capacity, bytes_read) != 1) {
+        *bytes_read = 0U;
+        return OPENCLOUD_TRANSPORT_ERROR_IO;
+    }
+    return OPENCLOUD_TRANSPORT_OK;
+}
+
+void opencloud_tls_channel_close(opencloud_tls_channel *channel)
+{
+    if (channel == NULL) return;
+    if (channel->session != NULL) {
+        SSL *session = (SSL *)channel->session;
+        (void)SSL_shutdown(session);
+        SSL_free(session);
+    }
+    if (channel->context != NULL) SSL_CTX_free((SSL_CTX *)channel->context);
+    channel->session = NULL;
+    channel->context = NULL;
+}
+
+const char *opencloud_transport_result_name(opencloud_transport_result result)
+{
+    switch (result) {
+    case OPENCLOUD_TRANSPORT_OK: return "ok";
+    case OPENCLOUD_TRANSPORT_ERROR_ARGUMENT: return "invalid argument";
+    case OPENCLOUD_TRANSPORT_ERROR_TLS: return "TLS handshake or setup failed";
+    case OPENCLOUD_TRANSPORT_ERROR_PEER: return "peer certificate fingerprint mismatch";
+    case OPENCLOUD_TRANSPORT_ERROR_IO: return "TLS read/write failed";
+    default: return "unknown transport error";
+    }
+}
