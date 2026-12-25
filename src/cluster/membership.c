@@ -73,7 +73,7 @@ opencloud_cluster_result opencloud_cluster_approve_peer(
 
 opencloud_cluster_result opencloud_cluster_apply(
     opencloud_cluster *cluster, const opencloud_cluster_event *event,
-    uint64_t now_seconds)
+    const char *authenticated_peer_fingerprint, uint64_t now_seconds)
 {
     size_t i;
     opencloud_cluster_peer *peer = NULL;
@@ -87,7 +87,8 @@ opencloud_cluster_result opencloud_cluster_apply(
         }
     }
     if (peer == NULL) return OPENCLOUD_CLUSTER_ERROR_NOT_APPROVED;
-    if (strcmp(peer->fingerprint, event->fingerprint) != 0)
+    if (strcmp(peer->fingerprint, event->fingerprint) != 0 ||
+        strcmp(event->fingerprint, authenticated_peer_fingerprint) != 0)
         return OPENCLOUD_CLUSTER_ERROR_IDENTITY_MISMATCH;
     if (event->message_type == OPENCLOUD_MESSAGE_CLUSTER_JOIN) {
         peer->state = OPENCLOUD_CLUSTER_PEER_ONLINE;
