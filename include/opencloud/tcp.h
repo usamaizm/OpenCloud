@@ -26,6 +26,8 @@ opencloud_tcp_result opencloud_tcp_listen(const char *host, const char *service,
                                            int backlog, opencloud_socket *listener);
 opencloud_tcp_result opencloud_tcp_accept(opencloud_socket listener,
                                            opencloud_socket *client);
+/* Returns the bound TCP port, including when listen() was given service "0". */
+uint16_t opencloud_tcp_bound_port(opencloud_socket listener);
 opencloud_tcp_result opencloud_tcp_connect(const char *host, const char *service,
                                             opencloud_socket *connection);
 void opencloud_tcp_close(opencloud_socket socket_handle);
