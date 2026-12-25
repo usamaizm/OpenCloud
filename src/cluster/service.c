@@ -118,6 +118,12 @@ static void *oc_cluster_peer_main(void *argument)
                 oc_mutex_unlock(&server->mutex);
                 break;
             }
+            if (opencloud_cluster_snapshot_save(server->snapshot_path,
+                    &server->registry) != OPENCLOUD_CLUSTER_OK) {
+                (void)fprintf(stderr, "Unable to persist inventory snapshot.\n");
+                oc_mutex_unlock(&server->mutex);
+                break;
+            }
             (void)printf("inventory node=%s os=%s arch=%s cpus=%u memory_bytes=%llu\n",
                 inventory.node_id, inventory.operating_system, inventory.architecture,
                 (unsigned int)inventory.logical_cpu_count,
