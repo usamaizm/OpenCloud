@@ -103,4 +103,4 @@ The library defines approved-peer JOIN, HEARTBEAT, LEAVE, and INVENTORY messages
 
 ### Running a first two-node cluster (development)
 
-OpenCloud includes a multi-peer coordinator and reconnecting agents. The coordinator authenticates workers using a PEM bundle of approved certificates, dispatches up to 64 peer sessions concurrently, monitors heartbeat leases, and persists validated inventory snapshots. See [Node Transport](docs/NODE_TRANSPORT.md). This remains a development control plane without role-based authorization, replay protection, automatic enrollment, or failover.
+OpenCloud includes a multi-peer coordinator and reconnecting agents. The coordinator authenticates workers using a PEM bundle of approved certificates, dispatches up to 64 peer sessions concurrently, monitors heartbeat leases, and persists validated inventory snapshots. See [Node Transport](docs/NODE_TRANSPORT.md). A POSIX integration test exercises two simultaneous worker sessions and verifies inventory persistence. This remains a development control plane without role-based authorization, replay protection, automatic enrollment, or failover.
