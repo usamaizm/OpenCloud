@@ -55,7 +55,7 @@ On POSIX systems, CTest runs `opencloud_transport_tests`, which creates two inde
 - No automatic enrollment, certificate rotation, revocation, or trust-store management.
 - No nonblocking I/O, deadlines, rate limiting, backpressure, reconnect strategy, or audit logging.
 - No running network dispatcher or remote heartbeat service; the membership state machine and message encoders are library primitives only.
-- No remote inventory or workload control messages.
+- No remote inventory persistence or workload control messages.
 - A TLS-authenticated peer is not automatically authorized to perform administrative actions.
 
 Do not expose remote management until enrollment, authorization, message semantics, rate limits, audit logging, and lifecycle behavior are implemented and reviewed.
@@ -91,6 +91,6 @@ opencloud identity init --dir ./worker-identity --id worker-1
 opencloud cluster join --identity-dir ./worker-identity --id worker-1 --host 127.0.0.1 --port 7443 --coordinator-cert ./coordinator-identity/node-cert.pem --coordinator-fingerprint '<coordinator SHA-256 fingerprint>' --interval 15
 ```
 
-The trust registry is a strict node-id=fingerprint text file. It is written through a temporary file and owner-only permissions on POSIX. Approval must be performed locally by an operator. The agent sends JOIN, periodic HEARTBEAT, and LEAVE on clean shutdown. The coordinator validates the TLS certificate pin and then independently checks that the message identity matches the approved registry entry.
+The trust registry is a strict node-id=fingerprint text file. It is written through a temporary file and owner-only permissions on POSIX. Approval must be performed locally by an operator. The agent sends JOIN, a one-time INVENTORY report (OS, architecture, logical CPU count, and physical memory), periodic HEARTBEAT, and LEAVE on clean shutdown. The coordinator validates the TLS certificate pin and then independently checks that the message identity matches the approved registry entry before retaining the inventory in its in-memory peer record.
 
-This initial service is blocking and handles one peer at a time. It has no reconnect loop, connection deadlines, background lease timer while blocked in accept/read, remote inventory payload, service manager integration, or coordinator failover. A disconnected peer's last known state may remain ONLINE until a later message causes expiration to be evaluated. Use a firewall and bind to a controlled interface; do not expose this as a production management endpoint.
+This initial service is blocking and handles one peer at a time. It has no reconnect loop, connection deadlines, background lease timer while blocked in accept/read, persistent inventory snapshots, service manager integration, or coordinator failover. A disconnected peer's last known state may remain ONLINE until a later message causes expiration to be evaluated. Use a firewall and bind to a controlled interface; do not expose this as a production management endpoint.
