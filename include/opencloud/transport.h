@@ -33,6 +33,13 @@ opencloud_transport_result opencloud_tls_channel_accept(
     const char *trusted_peer_certificate,
     const char *expected_peer_fingerprint
 );
+/* Accepts any certificate in a PEM trust bundle and returns the authenticated
+ * peer's SHA-256 fingerprint for lookup in the operator-approved registry. */
+opencloud_transport_result opencloud_tls_channel_accept_bundle(
+    opencloud_tls_channel *channel, intptr_t socket_handle,
+    const char *identity_directory, const char *trusted_peer_bundle,
+    char *authenticated_fingerprint, size_t fingerprint_capacity
+);
 opencloud_transport_result opencloud_tls_channel_connect(
     opencloud_tls_channel *channel,
     intptr_t socket_handle,
