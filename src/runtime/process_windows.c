@@ -20,3 +20,5 @@ opencloud_workload_result opencloud_workload_stop(opencloud_workload_process *pr
     (void)process;
     return OPENCLOUD_WORKLOAD_ERROR_UNSUPPORTED;
 }
+
+opencloud_workload_result opencloud_workload_read_output(opencloud_workload_process *p,void *b,size_t c,size_t *n){(void)p;(void)b;(void)c;if(!n)return OPENCLOUD_WORKLOAD_ERROR_ARGUMENT;*n=0;return OPENCLOUD_WORKLOAD_ERROR_UNSUPPORTED;}
