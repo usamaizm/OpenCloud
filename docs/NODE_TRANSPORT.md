@@ -46,7 +46,7 @@ Payloads are limited to 1 MiB. `opencloud_protocol_receive()` writes into a call
 
 ## Tests
 
-On POSIX systems, CTest runs `opencloud_transport_tests`, which creates two independent identities, connects a pair of local sockets, completes mutual TLS authentication, and exchanges a framed message. The Windows CI job builds the portable TCP layer; the socketpair integration test is currently POSIX-only.
+On POSIX systems, CTest runs `opencloud_transport_tests`, which creates two independent identities, connects a local TCP client to a loopback listener, completes mutual TLS authentication, and exchanges a framed message. The Windows CI job builds the portable TCP layer; the socketpair integration test is currently POSIX-only.
 
 ## Remaining limitations
 
@@ -54,7 +54,8 @@ On POSIX systems, CTest runs `opencloud_transport_tests`, which creates two inde
 - No protocol message catalogue, version negotiation, request correlation, or application authorization.
 - No automatic enrollment, certificate rotation, revocation, or trust-store management.
 - No nonblocking I/O, deadlines, rate limiting, backpressure, reconnect strategy, or audit logging.
-- No remote inventory, heartbeat, cluster membership, or workload control messages.
+- No running network dispatcher or remote heartbeat service; the membership state machine and message encoders are library primitives only.
+- No remote inventory or workload control messages.
 - A TLS-authenticated peer is not automatically authorized to perform administrative actions.
 
 Do not expose remote management until enrollment, authorization, message semantics, rate limits, audit logging, and lifecycle behavior are implemented and reviewed.
