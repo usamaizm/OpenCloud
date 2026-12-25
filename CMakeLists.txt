@@ -23,6 +23,7 @@ add_library(opencloud_core STATIC
     src/network/tcp.c
     src/network/protocol.c
     src/cluster/membership.c
+    src/cluster/service.c
     src/platform/platform.c
 )
 target_include_directories(opencloud_core PUBLIC
