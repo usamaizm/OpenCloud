@@ -1,6 +1,7 @@
 #include "opencloud/platform.h"
 
 #include <stdint.h>
+#include <limits.h>
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -80,13 +81,34 @@ static uint32_t detect_logical_cpu_count(void)
 #endif
 }
 
+static uint64_t detect_physical_memory_bytes(void)
+{
+#if defined(_WIN32)
+    MEMORYSTATUSEX status;
+    status.dwLength = (DWORD)sizeof(status);
+    if (GlobalMemoryStatusEx(&status) != 0) return (uint64_t)status.ullTotalPhys;
+    return 0U;
+#elif defined(_SC_PHYS_PAGES) && defined(_SC_PAGESIZE)
+    const long pages = sysconf(_SC_PHYS_PAGES);
+    const long page_size = sysconf(_SC_PAGESIZE);
+    if (pages > 0L && page_size > 0L &&
+        (uint64_t)pages <= UINT64_MAX / (uint64_t)page_size) {
+        return (uint64_t)pages * (uint64_t)page_size;
+    }
+    return 0U;
+#else
+    return 0U;
+#endif
+}
+
 opencloud_platform_info opencloud_get_platform_info(void)
 {
     const opencloud_platform_info info = {
         OC_OS_NAME,
         OC_ARCH_NAME,
         OC_COMPILER_NAME,
-        detect_logical_cpu_count()
+        detect_logical_cpu_count(),
+        detect_physical_memory_bytes()
     };
     return info;
 }
