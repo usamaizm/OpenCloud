@@ -8,13 +8,16 @@ int main(void)
 {
     opencloud_cluster cluster;
     opencloud_cluster_event event;
+    opencloud_cluster_inventory inventory;
+    opencloud_cluster_inventory decoded_inventory;
     unsigned char payload[OPENCLOUD_CLUSTER_PEER_PAYLOAD_SIZE];
+    unsigned char inventory_payload[OPENCLOUD_CLUSTER_INVENTORY_PAYLOAD_SIZE];
     const opencloud_cluster_peer *peer;
 
     opencloud_cluster_init(&cluster);
-    assert(opencloud_cluster_approve_peer(&cluster, "node-b", "AA:BB:CC") ==
+    assert(opencloud_cluster_approve_peer(&cluster, "node-b", "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F") ==
            OPENCLOUD_CLUSTER_OK);
-    assert(opencloud_cluster_approve_peer(&cluster, "node-b", "AA:BB:CC") ==
+    assert(opencloud_cluster_approve_peer(&cluster, "node-b", "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F") ==
            OPENCLOUD_CLUSTER_OK);
     assert(opencloud_cluster_approve_peer(&cluster, "node-b", "11:22:33") ==
            OPENCLOUD_CLUSTER_ERROR_IDENTITY_MISMATCH);
@@ -27,10 +30,10 @@ int main(void)
            OPENCLOUD_CLUSTER_ERROR_NOT_APPROVED);
 
     (void)strcpy(event.node_id, "node-b");
-    (void)strcpy(event.fingerprint, "AA:BB:CC");
+    (void)strcpy(event.fingerprint, "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F");
     assert(opencloud_cluster_apply(&cluster, &event, "wrong-channel-pin", 100U) ==
            OPENCLOUD_CLUSTER_ERROR_IDENTITY_MISMATCH);
-    assert(opencloud_cluster_apply(&cluster, &event, "AA:BB:CC", 100U) ==
+    assert(opencloud_cluster_apply(&cluster, &event, "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F", 100U) ==
            OPENCLOUD_CLUSTER_OK);
 
     peer = opencloud_cluster_find(&cluster, "node-b");
@@ -38,7 +41,7 @@ int main(void)
     assert(peer->last_seen_seconds == 100U);
 
     event.message_type = OPENCLOUD_MESSAGE_CLUSTER_HEARTBEAT;
-    assert(opencloud_cluster_apply(&cluster, &event, "AA:BB:CC", 110U) ==
+    assert(opencloud_cluster_apply(&cluster, &event, "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F", 110U) ==
            OPENCLOUD_CLUSTER_OK);
     opencloud_cluster_expire(&cluster, 120U, 10U);
     peer = opencloud_cluster_find(&cluster, "node-b");
@@ -47,13 +50,33 @@ int main(void)
     peer = opencloud_cluster_find(&cluster, "node-b");
     assert(peer != NULL && peer->state == OPENCLOUD_CLUSTER_PEER_STALE);
 
-    assert(opencloud_cluster_apply(&cluster, &event, "AA:BB:CC", 122U) ==
+    assert(opencloud_cluster_apply(&cluster, &event, "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F", 122U) ==
            OPENCLOUD_CLUSTER_OK);
     peer = opencloud_cluster_find(&cluster, "node-b");
     assert(peer != NULL && peer->state == OPENCLOUD_CLUSTER_PEER_ONLINE);
 
+    (void)memset(&inventory, 0, sizeof(inventory));
+    (void)strcpy(inventory.node_id, "node-b");
+    (void)strcpy(inventory.fingerprint, "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F");
+    (void)strcpy(inventory.operating_system, "Linux");
+    (void)strcpy(inventory.architecture, "x86_64");
+    inventory.logical_cpu_count = 8U;
+    inventory.memory_bytes = 17179869184ULL;
+    assert(opencloud_cluster_inventory_encode(&inventory, inventory_payload,
+        sizeof(inventory_payload)) == OPENCLOUD_CLUSTER_OK);
+    assert(opencloud_cluster_inventory_decode(inventory_payload,
+        sizeof(inventory_payload), &decoded_inventory) == OPENCLOUD_CLUSTER_OK);
+    assert(opencloud_cluster_inventory_apply(&cluster, &decoded_inventory,
+        "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F") == OPENCLOUD_CLUSTER_OK);
+    assert(opencloud_cluster_inventory_apply(&cluster, &decoded_inventory,
+        "wrong-channel-pin") == OPENCLOUD_CLUSTER_ERROR_IDENTITY_MISMATCH);
+    peer = opencloud_cluster_find(&cluster, "node-b");
+    assert(peer != NULL && peer->logical_cpu_count == 8U);
+    assert(peer != NULL && peer->memory_bytes == 17179869184ULL);
+    assert(peer != NULL && strcmp(peer->operating_system, "Linux") == 0);
+
     event.message_type = OPENCLOUD_MESSAGE_CLUSTER_LEAVE;
-    assert(opencloud_cluster_apply(&cluster, &event, "AA:BB:CC", 130U) ==
+    assert(opencloud_cluster_apply(&cluster, &event, "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F", 130U) ==
            OPENCLOUD_CLUSTER_OK);
     peer = opencloud_cluster_find(&cluster, "node-b");
     assert(peer != NULL && peer->state == OPENCLOUD_CLUSTER_PEER_OFFLINE);
@@ -64,7 +87,7 @@ int main(void)
     assert(opencloud_cluster_event_decode(event.message_type, payload,
            sizeof(payload), &event) == OPENCLOUD_CLUSTER_OK);
     assert(strcmp(event.node_id, "node-b") == 0);
-    assert(strcmp(event.fingerprint, "AA:BB:CC") == 0);
+    assert(strcmp(event.fingerprint, "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F") == 0);
     assert(opencloud_cluster_event_decode(event.message_type, payload, 3U, &event) ==
            OPENCLOUD_CLUSTER_ERROR_PROTOCOL);
     (void)memset(payload, 'X', sizeof(payload));
