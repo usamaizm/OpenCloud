@@ -58,7 +58,7 @@ int main(void)
     (void)memset(&service, 0, sizeof(service));
     service.socket_path = socket_path;
     service.state_path = state_path;
-    atomic_store(&service.running, 1);
+    atomic_init(&service.running, 1);
     response = (opencloud_workload_rpc_response *)calloc(1U, sizeof(*response));
     assert(response != NULL);
 
