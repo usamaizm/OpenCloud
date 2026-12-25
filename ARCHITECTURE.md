@@ -4,157 +4,177 @@
 
 ## 1. Architectural goal
 
-OpenCloud provides a lightweight operating layer for running workloads across one or more machines. The same basic concepts should apply in both modes:
+OpenCloud is a portable infrastructure operating layer for managing compute and workloads across heterogeneous execution environments. It must be deployable directly on physical hardware or hosted by an existing operating system, hypervisor, virtual machine, or container platform.
 
-- **Standalone mode:** one machine runs the control services and workloads. No cluster is required.
-- **Cluster mode:** multiple machines run node agents and participate in a coordinated environment.
+The architecture separates three concerns:
 
-A standalone installation should not be a crippled version of the cluster. Cluster functionality is an extension of the same resource and workload model.
+1. **Deployment substrate:** where OpenCloud itself executes.
+2. **OpenCloud control plane:** identity, API, desired state, policy, scheduling, and coordination.
+3. **Workload backends:** how OpenCloud provisions and operates workloads on a given substrate.
 
-## 2. Conceptual components
+Do not confuse the environment OpenCloud runs on with the environments it manages. A containerized OpenCloud control plane may manage bare-metal nodes; a bare-metal OpenCloud node may manage virtual machines and containers.
+
+## 2. Deployment environments
+
+The target is broad portability, subject to platform capabilities and implementation maturity.
+
+| Environment | Intended deployment model | Important considerations |
+|---|---|---|
+| Bare metal | Native installation or bootable/appliance image | Hardware discovery, drivers, firmware, secure boot, recovery |
+| General-purpose OS | Native service/daemon | OS-specific service manager, permissions, filesystem, networking |
+| Virtual machine | Guest service or appliance image | Virtual hardware, snapshots, guest lifecycle |
+| Container | Container image for supported control/agent roles | Namespaces, cgroups, capabilities, mounts, host integration |
+| Hypervisor | Native management service or integration adapter | Hypervisor APIs, VM lifecycle, storage and virtual networking |
+| Embedded / edge | Minimal agent where resources permit | CPU architecture, memory, storage, connectivity, cross-compilation |
+
+“Deployable anywhere” is a portability objective, not a claim that every platform is supported today. Some environments require privileged access or platform-specific adapters. A container without host privileges cannot automatically manage its host or create arbitrary virtual machines.
+
+## 3. Deployment profiles
+
+Keep deployment profiles distinct from workload backends:
+
+- **Native node:** OpenCloud runs as a service on an existing OS.
+- **Containerized control plane:** control services run in containers; agents may run separately with explicitly granted host access.
+- **Virtual appliance:** a prebuilt VM image boots into an OpenCloud-managed node.
+- **Bare-metal appliance:** a dedicated image or installer provisions a machine to boot OpenCloud components.
+- **Embedded agent:** a reduced node agent reports resources and executes only supported operations.
+- **Hosted control plane:** control services manage remote nodes; this is a topology, not a requirement for cloud-provider hosting.
+
+The first milestone should support one native OS target cleanly. Container packaging can follow. Bare-metal images and hypervisor integrations should be designed for, but implemented only after the core interfaces are stable.
+
+## 4. Conceptual architecture
 
 ```text
-                 CLI / Dashboard / External Clients
-                               |
-                         Public API
-                               |
-                    OpenCloud Core Services
-                  (desired state, policy, control)
-                               |
-                    Cluster Coordinator
-                     (cluster mode only)
-                               |
-              +----------------+----------------+
-              |                |                |
-           Node A           Node B           Node C
-          Agent             Agent             Agent
-            |                 |                 |
-        Runtime           Runtime           Runtime
-        Workloads         Workloads         Workloads
-            |                 |                 |
-        Local data       Local data        Local data
+             CLI / Dashboard / API clients / SDKs
+                             |
+                     OpenCloud API
+                             |
+                  Control Plane Services
+          identity | desired state | policy | scheduler
+                             |
+                  Resource & Node Registry
+                             |
+               Deployment / Backend Interfaces
+             /              |                 \
+        Native OS       Container/VM       Hypervisor
+          Agent           Adapter            Adapter
+             \              |                 /
+              +--------- Workload Model -----+
+                             |
+               Compute / Network / Storage
 ```
 
-The diagram is conceptual. It does not prescribe process boundaries or imply that these components exist yet.
+This is a logical architecture. Components may be combined into one process in a small installation and separated in larger deployments.
 
-### Core services
+### Control plane
 
-Own configuration, API boundaries, lifecycle operations, and the desired state of managed resources. In standalone mode, the core can manage the local node directly.
+Owns the public API, configuration, identity, policy, desired state, reconciliation, and (later) scheduling. It should not contain OS-specific process, filesystem, or hypervisor logic.
 
 ### Node agent
 
-Runs on each participating machine. It should:
-- Establish an authenticated node identity.
-- Report health and available resources.
-- Receive authorized workload operations.
-- Report operation results and relevant events.
-- Continue safe local behavior during temporary control-plane disconnection.
+Runs where OpenCloud needs to observe or operate resources. It reports capabilities and health, authenticates to the control plane, and invokes only authorized local operations through backend adapters. The agent should be small enough to support reduced edge deployments.
 
-The agent must not treat an unauthenticated control message as authority.
+### Platform adapters
 
-### Workload runtime
+Translate OpenCloud's portable resource operations into platform-specific operations. Examples include:
+- OS service/process and filesystem integration.
+- Container runtime integration.
+- Hypervisor and virtual-machine lifecycle integration.
+- Bare-metal provisioning and hardware inventory.
+- Platform-specific networking and storage.
 
-An adapter boundary for creating, inspecting, stopping, and observing workloads. The first implementation should choose one practical runtime rather than build a runtime abstraction framework prematurely. Containerd is a candidate; the decision should follow a small technical evaluation.
+Adapters must declare capabilities and limitations. The control plane must not assume that every node supports every operation.
 
-### Cluster coordinator
+### Workload backends
 
-A later component responsible for membership, resource inventory, scheduling decisions, and desired-state reconciliation. Avoid introducing distributed consensus or complex scheduling before the single-node lifecycle is proven.
+Provide a consistent workload lifecycle interface while retaining backend-specific features where necessary. Do not pretend that containers, virtual machines, and bare-metal workloads have identical isolation or lifecycle semantics.
 
-### Storage and networking
+## 5. Capability-based scheduling
 
-Start with local volumes and host networking where appropriate. Add pluggable interfaces only when a real second implementation or concrete requirement justifies them. Distributed storage and overlay networking are later milestones, not prerequisites for the first usable release.
+Scheduling must be based on declared and observed capabilities, not platform labels alone.
 
-### API, CLI, and dashboard
+A node may report capabilities such as:
+- CPU architecture and instruction features.
+- CPU and memory capacity.
+- Available storage classes and capacity.
+- Network features and connectivity.
+- Supported workload isolation modes.
+- Available runtime and hypervisor backends.
+- Device access and accelerators.
+- Platform and agent versions.
 
-The API is the contract. CLI and dashboard are clients of that contract, not separate sources of business logic. Version public interfaces and document compatibility expectations.
+A workload declares requirements and constraints. The scheduler places it only where those requirements can be satisfied. Unknown capabilities should fail closed for privileged or security-sensitive operations.
 
-## 3. Resource and workload model
+## 6. Resource and workload model
 
-The initial domain model should be small and explicit:
-
-- **Node:** a machine with a stable identity, capabilities, health, and reported capacity.
-- **Workload:** a user-defined application or service with a desired lifecycle state.
-- **Deployment:** a versioned workload specification and its placement intent.
-- **Volume:** a declared data resource with an explicit lifecycle and ownership model.
+- **Node:** a machine or execution host with stable identity, platform information, capabilities, health, and capacity.
+- **Workload:** an application or service with desired state, requirements, and lifecycle.
+- **Deployment:** a versioned workload specification and placement intent.
+- **Instance:** a concrete execution of a workload on a particular backend.
+- **Volume:** a data resource with explicit lifecycle, ownership, and attachment semantics.
+- **Network:** a connectivity resource with declared scope and policy.
 - **Service:** a stable way to address a workload endpoint.
-- **Event:** an observable record of a state transition or operational condition.
+- **Event:** an observable state transition or operational condition.
 
-Keep logical identity separate from physical placement. A workload should be addressable independently of the machine currently hosting it.
+Keep logical identity separate from physical placement. A workload should remain addressable when its instance moves between compatible nodes.
 
-## 4. Control loop
-
-Prefer a declarative model:
+## 7. Control loop
 
 1. A user submits a validated desired state.
-2. The core stores the desired state and records the request.
-3. A reconciler compares desired state with observed state.
-4. Authorized operations are sent to the relevant node agent.
-5. Agents report results and observed state.
-6. The system exposes progress, errors, and drift to the user.
+2. The control plane stores the desired state and records the request.
+3. The scheduler selects a node based on requirements and capabilities.
+4. The node agent invokes the selected backend adapter.
+5. The backend reports observed state and operation results.
+6. Reconciliation continues until desired and observed state converge or a clear error is reported.
 
 Operations should be idempotent where practical. Retries must not accidentally duplicate workloads or destructive actions.
 
-## 5. Security boundaries
+## 8. Security boundaries
 
-Security is foundational, not a later add-on.
-
-- Give every node a distinct identity; support rotation and revocation.
+- Give every node and control-plane instance a distinct identity.
 - Authenticate and encrypt control-plane communication.
-- Apply least privilege to users, agents, and workload operations.
-- Validate workload specifications before execution.
-- Separate user intent from authorization: a resource descriptor is not a permission or proof of trust.
+- Apply least privilege to users, agents, adapters, and workloads.
+- Treat host-level and hypervisor-level operations as highly privileged.
 - Do not expose management APIs publicly by default.
+- Validate workload specifications and backend parameters.
 - Keep secrets out of logs and ordinary configuration output.
 - Define audit events for security-sensitive changes.
-- Treat network partitions and stale node state as normal failure modes.
+- Make trust boundaries explicit; a resource descriptor is not authorization.
+- Treat partitions, stale node state, and partial failures as normal.
 
-A concrete threat model and credential lifecycle must be written before enabling remote cluster joins.
+A threat model and credential lifecycle are required before remote cluster joins or privileged host management.
 
-## 6. Reliability and operations
+## 9. Proposed implementation direction
 
-- Surface node health, workload state, and actionable error messages.
-- Make control-plane restarts safe.
-- Define what agents may do during disconnection.
-- Preserve desired state and important metadata across restarts.
-- Back up and restore control-plane state.
-- Make upgrades version-aware and document rollback limits.
+Initial candidates, subject to prototypes:
+- Go for the core and node agent.
+- A narrow, capability-advertising backend interface.
+- Versioned HTTP/JSON public API initially.
+- SQLite for a single-node prototype behind a persistence boundary.
+- One native OS target as the first supported deployment.
+- Container packaging as an early distribution target.
+- Containerd or another runtime selected after a focused evaluation.
+- Hypervisor and bare-metal provisioning adapters introduced incrementally.
 
-Do not promise high availability until failure behavior has been tested.
+Avoid building a generic plugin framework before two real adapters prove the interface.
 
-## 7. Proposed implementation direction
+## 10. Explicit non-goals for the first milestone
 
-Initial candidates, subject to prototypes and review:
-
-- **Language:** Go for the core and node agent.
-- **Workload execution:** evaluate containerd as the first runtime.
-- **API:** versioned HTTP/JSON initially; use gRPC internally only where it adds clear value.
-- **Metadata store:** SQLite for a single-node prototype, behind a narrow persistence boundary.
-- **Networking:** host networking initially; evaluate CNI compatibility for a later milestone.
-- **CLI:** Go, using the same public API as other clients.
-- **Dashboard:** defer until the API and lifecycle model are stable.
-
-These are proposals, not locked dependencies. Keep interfaces small and avoid speculative plugin systems.
-
-## 8. Explicit non-goals for the first milestone
-
+- Supporting every OS, architecture, hypervisor, and container runtime immediately.
 - Replacing Kubernetes feature-for-feature.
-- Building a hyperscaler or public cloud marketplace.
-- Distributed block storage.
-- Multi-region consensus or automatic global failover.
-- Supporting every container/runtime/network backend.
-- Mandatory integration with another OpenCloud-adjacent project.
+- Distributed block storage or multi-region consensus.
+- Treating containers, VMs, and physical machines as equivalent security boundaries.
+- Mandatory integration with another ecosystem project.
 
-## 9. Open design decisions
+## 11. Open design decisions
 
-Resolve these with small prototypes and written tradeoffs:
+1. Which OS and CPU architectures form the first tested support matrix?
+2. Which operations belong in the minimal node agent?
+3. What is the stable capability schema?
+4. Which backend interface can represent containers and VMs without erasing important differences?
+5. How are privileged adapters isolated and authorized?
+6. What is the update, rollback, and recovery model for native and appliance deployments?
 
-1. What is the smallest useful workload specification?
-2. Should the first runtime adapter target containerd directly?
-3. Which local process owns the API and reconciliation loop?
-4. What is the node enrollment and credential rotation flow?
-5. Which metadata must survive a crash, and what is the backup format?
-6. What behavior is safe when an agent loses contact with the core?
+## 12. Compatibility and project boundaries
 
-## 10. Compatibility and project boundaries
-
-Public APIs, workload specifications, and persisted formats need explicit versions. Integrations with external projects should use documented, optional adapters. OpenCloud must not create circular dependencies or require another project for basic operation.
+Version public APIs, capability schemas, workload specifications, adapter contracts, and persisted formats. Integrations with external projects should use documented, optional adapters. OpenCloud must not create circular dependencies or require another project for basic operation.
