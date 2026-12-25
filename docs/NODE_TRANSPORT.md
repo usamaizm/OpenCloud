@@ -93,6 +93,33 @@ opencloud cluster join --identity-dir ./worker-identity --id worker-1 --host 127
 
 The trust registry is a strict node-id=fingerprint text file. It is written through a temporary file and owner-only permissions on POSIX. On Windows, the current CRT permission mode is not a substitute for a restrictive NTFS ACL; secure the containing directory and file ACLs explicitly. Approval must be performed locally by an operator. The agent sends JOIN, a one-time INVENTORY report (OS, architecture, logical CPU count, and physical memory), periodic HEARTBEAT, and LEAVE on clean shutdown. The coordinator validates the TLS certificate pin and then independently checks that the message identity matches the approved registry entry before retaining the inventory in its in-memory peer record.
 
-The coordinator defaults to binding 127.0.0.1; use --bind with an explicit interface address to expose it beyond loopback. Inventory uses a fixed 300-byte version-1 payload and is retained only in memory.
+The coordinator defaults to binding 127.0.0.1; use --bind with an explicit interface address to expose it beyond loopback. Inventory uses a fixed 300-byte version-1 payload. The single-peer example above is superseded by the multi-peer coordinator section below; use the new trust-bundle command when operating more than one worker.
 
-The coordinator is blocking and handles one peer at a time. It has no reconnect loop, connection deadlines, background lease timer while blocked in accept/read, persistent inventory snapshots, service manager integration, or coordinator failover. A disconnected peer's last known state may remain ONLINE until a later message causes expiration to be evaluated. Use a firewall and bind to a controlled interface; do not expose this as a production management endpoint.
+
+## Multi-peer coordinator and inventory snapshots
+
+The coordinator now serves multiple approved workers in one process. Build a PEM trust bundle containing the public certificate for every approved worker (one PEM certificate per node). The trust registry and certificate bundle must describe the same identities:
+
+\`\`\`sh
+cat ./worker-a/node-cert.pem ./worker-b/node-cert.pem > ./peer-bundle.pem
+chmod 600 ./peer-bundle.pem
+
+opencloud cluster approve --trust ./cluster-trust.db --id worker-a --fingerprint '<worker-a SHA-256 fingerprint>'
+opencloud cluster approve --trust ./cluster-trust.db --id worker-b --fingerprint '<worker-b SHA-256 fingerprint>'
+
+opencloud cluster serve --trust ./cluster-trust.db --trust-bundle ./peer-bundle.pem --inventory ./inventory.db --identity-dir ./coordinator-identity --bind 127.0.0.1 --port 7443 --timeout 90
+\`\`\`
+
+Each worker uses the same coordinator certificate/fingerprint and its own node identity:
+
+\`\`\`sh
+opencloud cluster join --identity-dir ./worker-a --id worker-a --host 127.0.0.1 --port 7443 --coordinator-cert ./coordinator-identity/node-cert.pem --coordinator-fingerprint '<coordinator fingerprint>' --interval 15
+\`\`\`
+
+Repeat the join command for each approved worker. The coordinator authenticates the TLS client against the PEM bundle, obtains the certificate fingerprint from the completed handshake, and maps that fingerprint to the locally approved node ID. The message's node ID and fingerprint must still match this authenticated identity. Each node may have one active session; up to 64 peers are handled concurrently by a bounded thread-per-peer dispatcher. The coordinator expires leases from its accept loop, so idle peer threads do not own membership timing.
+
+Inventory snapshots are stored separately from the trust registry in a strict text file. They are atomically replaced and owner-only on POSIX; Windows operators must secure the containing directory and NTFS ACLs. The coordinator restores inventory only when the saved node ID and fingerprint still match an approved identity. Live ONLINE/STALE state is intentionally not restored after restart; peers must reconnect and JOIN again.
+
+The agent reconnects after transport failure using exponential backoff capped at 30 seconds. A coordinator shutdown interrupts active peer sockets so worker threads can exit. TLS handshakes are bounded by a short socket timeout; established peer reads use the heartbeat lease timeout so ordinary heartbeat intervals do not cause idle disconnects.
+
+This remains an early control-plane implementation: no nonblocking event loop, connect deadline, authorization roles, replay protection, inventory version negotiation, coordinator failover, or workload control plane. A trust bundle is a local operator-managed file; certificate enrollment and rotation are not automated.
