@@ -299,6 +299,12 @@ int opencloud_cluster_serve(
     }
     opencloud_tcp_close(listener);
     for (i = 0U; i < OPENCLOUD_CLUSTER_MAX_PEERS; ++i) {
+        oc_mutex_lock(&server.mutex);
+        if (server.tasks[i].active != 0)
+            opencloud_tcp_interrupt(server.tasks[i].socket_handle);
+        oc_mutex_unlock(&server.mutex);
+    }
+    for (i = 0U; i < OPENCLOUD_CLUSTER_MAX_PEERS; ++i) {
         if (server.tasks[i].started != 0) oc_thread_join(server.tasks[i].thread);
     }
     oc_mutex_destroy(&server.mutex);
