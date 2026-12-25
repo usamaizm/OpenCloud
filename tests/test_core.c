@@ -87,6 +87,7 @@ static void test_identity_provisioning(void)
     assert(oc_mkdir(directory, 0700) == 0);
     assert(opencloud_identity_create(directory, "test-node") == OPENCLOUD_IDENTITY_OK);
     assert(opencloud_identity_fingerprint(directory, fingerprint, sizeof(fingerprint)) == OPENCLOUD_IDENTITY_OK);
+    assert(opencloud_identity_create(directory, "test-node") == OPENCLOUD_IDENTITY_ERROR_EXISTS);
     assert(strlen(fingerprint) == 95U);
     assert(remove("opencloud-identity-test/node-key.pem") == 0);
     assert(remove("opencloud-identity-test/node-cert.pem") == 0);
