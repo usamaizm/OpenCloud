@@ -162,7 +162,7 @@ opencloud_tcp_result opencloud_tcp_accept_timeout(opencloud_socket listener,
 #else
     selected = select((int)listener + 1, &read_set, NULL, NULL, &timeout);
 #endif
-    if (selected == 0) return OPENCLOUD_TCP_ERROR_ACCEPT;
+    if (selected == 0) return OPENCLOUD_TCP_TIMEOUT;
     if (selected < 0) return OPENCLOUD_TCP_ERROR_ACCEPT;
     return opencloud_tcp_accept(listener, client);
 }
