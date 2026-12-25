@@ -61,7 +61,7 @@ opencloud_cluster_result opencloud_cluster_approve_peer(
 /* Applies a decoded JOIN/HEARTBEAT/LEAVE event after TLS peer pin validation. */
 opencloud_cluster_result opencloud_cluster_apply(
     opencloud_cluster *cluster, const opencloud_cluster_event *event,
-    uint64_t now_seconds);
+    const char *authenticated_peer_fingerprint, uint64_t now_seconds);
 /* Marks ONLINE peers STALE when their last heartbeat exceeds the lease. */
 void opencloud_cluster_expire(opencloud_cluster *cluster, uint64_t now_seconds,
                               uint64_t heartbeat_timeout_seconds);
