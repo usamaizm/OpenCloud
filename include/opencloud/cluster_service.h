@@ -13,6 +13,14 @@ typedef int (*opencloud_cluster_continue_fn)(void *context);
  * Re-run with another --peer-id/--peer-cert/--peer-fingerprint to serve
  * additional approved peers. The trust registry may contain up to 64 peers.
  */
+/* Multi-peer coordinator. trusted_peer_bundle must contain the public certificates
+ * for the approved peers in trust_path. Connections are dispatched concurrently. */
+int opencloud_cluster_serve(
+    const char *bind_host, const char *service,
+    const char *identity_directory, const char *trust_path,
+    const char *trusted_peer_bundle, uint64_t heartbeat_timeout_seconds,
+    opencloud_cluster_continue_fn should_continue, void *context);
+
 int opencloud_cluster_serve_peer(
     const char *bind_host, const char *service,
     const char *identity_directory, const char *trust_path,
