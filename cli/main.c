@@ -374,6 +374,7 @@ static int run_workload_command(int argc, char **argv)
         if (operation != OPENCLOUD_WORKLOAD_RPC_LIST) {
             const char *id = NULL;
             for (i = 3; i < argc; ++i) {
+                if (strcmp(argv[i], "--socket") == 0) { ++i; continue; }
                 if (argv[i][0] != '-') { id = argv[i]; break; }
             }
             if (id == NULL || strlen(id) >= sizeof(request.workload_id)) return 2;
