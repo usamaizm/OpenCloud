@@ -67,6 +67,9 @@ int main(void)
     assert(strcmp(event.fingerprint, "AA:BB:CC") == 0);
     assert(opencloud_cluster_event_decode(event.message_type, payload, 3U, &event) ==
            OPENCLOUD_CLUSTER_ERROR_PROTOCOL);
+    (void)memset(payload, 'X', sizeof(payload));
+    assert(opencloud_cluster_event_decode(event.message_type, payload,
+           sizeof(payload), &event) == OPENCLOUD_CLUSTER_ERROR_PROTOCOL);
 
     (void)puts("OpenCloud cluster membership tests passed.");
     return 0;
