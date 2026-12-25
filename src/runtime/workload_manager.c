@@ -81,6 +81,7 @@ opencloud_workload_manager_result opencloud_workload_manager_refresh(
         (void)opencloud_workload_manager_collect_output(manager, workload_id);
         if (opencloud_workload_poll(&record->process, &running, &exit_code) != OPENCLOUD_WORKLOAD_OK)
             return OPENCLOUD_WORKLOAD_MANAGER_ERROR_BACKEND;
+        (void)opencloud_workload_manager_collect_output(manager, workload_id);
         if (running == 0) {
             record->exit_code = exit_code;
             record->state = OPENCLOUD_WORKLOAD_STATE_EXITED;
