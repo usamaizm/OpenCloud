@@ -15,6 +15,7 @@
 #include "opencloud/identity.h"
 #include "opencloud/node.h"
 #include "opencloud/version.h"
+#include "opencloud/workload_service.h"
 
 static volatile sig_atomic_t keep_running = 1;
 
@@ -169,7 +170,11 @@ static void print_usage(const char *program)
     (void)printf("  %s cluster approve --trust FILE --id ID --fingerprint SHA256\n", program);
     (void)printf("  %s cluster list --trust FILE\n", program);
     (void)printf("  %s cluster serve --trust FILE --trust-bundle PEM --inventory FILE --identity-dir DIR --port PORT [--bind HOST] [--timeout SEC]\n", program);
-    (void)printf("  %s cluster join --identity-dir DIR --id ID --host HOST --port PORT --coordinator-cert FILE --coordinator-fingerprint SHA256 [--interval SEC]\n", program);
+    (void)printf("  %s cluster join --identity-dir DIR --id ID --host HOST --port PORT --coordinator-cert FILE --coordinator-fingerprint SHA256 [--interval SEC]\\n", program);
+    (void)printf("  %s workload supervisor --socket PATH --state FILE\\n", program);
+    (void)printf("  %s workload submit --socket PATH --id ID --exec ABSOLUTE_PATH [--workdir DIR] [--arg ARG]... [--cpu SEC] [--memory BYTES]\\n", program);
+    (void)printf("  %s workload start|stop|inspect|logs --socket PATH ID\\n", program);
+    (void)printf("  %s workload list --socket PATH\\n", program);
 }
 
 static const char *option_value(int argc, char **argv, const char *option)
@@ -279,6 +284,120 @@ static int run_cluster_join(int argc, char **argv)
         node_id, (uint32_t)interval, should_continue, NULL);
 }
 
+static void workload_rpc_init(opencloud_workload_rpc_request *request,
+                              opencloud_workload_rpc_operation operation)
+{
+    (void)memset(request, 0, sizeof(*request));
+    (void)memcpy(request->magic, "OCLDWR1", 8U);
+    request->version = OPENCLOUD_WORKLOAD_RPC_VERSION;
+    request->operation = (uint32_t)operation;
+}
+
+static int workload_print_record(const opencloud_workload_record *record, int logs)
+{
+    (void)printf("id=%s state=%s exit_code=%d submitted=%llu started=%llu finished=%llu output_bytes=%llu truncated=%s\\n",
+        record->spec.workload_id, opencloud_workload_state_name(record->state),
+        record->exit_code, (unsigned long long)record->submitted_at,
+        (unsigned long long)record->started_at, (unsigned long long)record->finished_at,
+        (unsigned long long)record->output_size,
+        record->output_truncated ? "yes" : "no");
+    if (logs && record->output_size != 0U) {
+        (void)fwrite(record->output, 1U, record->output_size, stdout);
+        if (record->output[record->output_size - 1U] != '\\n') (void)putchar('\\n');
+    }
+    return 0;
+}
+
+static int run_workload_command(int argc, char **argv)
+{
+    const char *socket_path = option_value(argc, argv, "--socket");
+    opencloud_workload_rpc_request request;
+    opencloud_workload_rpc_response *response;
+    opencloud_workload_rpc_operation operation;
+    int i;
+    if (argc < 3) return 2;
+    if (strcmp(argv[2], "supervisor") == 0) {
+        const char *state_path = option_value(argc, argv, "--state");
+        if (socket_path == NULL || state_path == NULL) return 2;
+        keep_running = 1;
+        (void)signal(SIGINT, handle_signal);
+#ifdef SIGTERM
+        (void)signal(SIGTERM, handle_signal);
+#endif
+        return opencloud_workload_supervisor_run(socket_path, state_path,
+                                                  should_continue, NULL);
+    }
+    if (socket_path == NULL) return 2;
+    workload_rpc_init(&request, OPENCLOUD_WORKLOAD_RPC_LIST);
+    if (strcmp(argv[2], "submit") == 0) {
+        opencloud_workload_spec_init(&request.spec);
+        operation = OPENCLOUD_WORKLOAD_RPC_SUBMIT;
+        for (i = 3; i < argc; ++i) {
+            const char *value = NULL;
+            if (i + 1 < argc && (strcmp(argv[i], "--id") == 0 ||
+                strcmp(argv[i], "--exec") == 0 || strcmp(argv[i], "--workdir") == 0 ||
+                strcmp(argv[i], "--arg") == 0 || strcmp(argv[i], "--cpu") == 0 ||
+                strcmp(argv[i], "--memory") == 0)) value = argv[++i];
+            else continue;
+            if (strcmp(argv[i - 1], "--id") == 0) {
+                if (strlen(value) >= sizeof(request.spec.workload_id)) return 2;
+                (void)strcpy(request.spec.workload_id, value);
+            } else if (strcmp(argv[i - 1], "--exec") == 0) {
+                if (strlen(value) >= sizeof(request.spec.executable)) return 2;
+                (void)strcpy(request.spec.executable, value);
+            } else if (strcmp(argv[i - 1], "--workdir") == 0) {
+                if (strlen(value) >= sizeof(request.spec.working_directory)) return 2;
+                (void)strcpy(request.spec.working_directory, value);
+            } else if (strcmp(argv[i - 1], "--arg") == 0) {
+                if (request.spec.argument_count >= OPENCLOUD_WORKLOAD_MAX_ARGS ||
+                    strlen(value) >= OPENCLOUD_WORKLOAD_ARG_SIZE) return 2;
+                (void)strcpy(request.spec.arguments[request.spec.argument_count++], value);
+            } else if (strcmp(argv[i - 1], "--cpu") == 0) {
+                char *end = NULL; unsigned long n = strtoul(value, &end, 10);
+                if (end == value || *end != '\\0' || n > UINT32_MAX) return 2;
+                request.spec.cpu_time_limit_seconds = (uint32_t)n;
+            } else if (strcmp(argv[i - 1], "--memory") == 0) {
+                char *end = NULL; unsigned long long n = strtoull(value, &end, 10);
+                if (end == value || *end != '\\0') return 2;
+                request.spec.memory_limit_bytes = (uint64_t)n;
+            }
+        }
+        request.operation = (uint32_t)operation;
+    } else if (strcmp(argv[2], "start") == 0) operation = OPENCLOUD_WORKLOAD_RPC_START;
+    else if (strcmp(argv[2], "stop") == 0) operation = OPENCLOUD_WORKLOAD_RPC_STOP;
+    else if (strcmp(argv[2], "inspect") == 0) operation = OPENCLOUD_WORKLOAD_RPC_INSPECT;
+    else if (strcmp(argv[2], "logs") == 0) operation = OPENCLOUD_WORKLOAD_RPC_LOGS;
+    else if (strcmp(argv[2], "list") == 0) operation = OPENCLOUD_WORKLOAD_RPC_LIST;
+    else return 2;
+    if (strcmp(argv[2], "submit") != 0) {
+        request.operation = (uint32_t)operation;
+        if (operation != OPENCLOUD_WORKLOAD_RPC_LIST) {
+            const char *id = NULL;
+            for (i = 3; i < argc; ++i) {
+                if (argv[i][0] != '-') { id = argv[i]; break; }
+            }
+            if (id == NULL || strlen(id) >= sizeof(request.workload_id)) return 2;
+            (void)strcpy(request.workload_id, id);
+        }
+    }
+    response = (opencloud_workload_rpc_response *)calloc(1U, sizeof(*response));
+    if (response == NULL) return 1;
+    if (opencloud_workload_client_call(socket_path, &request, response) != 0) {
+        (void)fprintf(stderr, "Cannot communicate with workload supervisor at %s\\n", socket_path);
+        free(response); return 1;
+    }
+    if (response->result != OPENCLOUD_WORKLOAD_MANAGER_OK) {
+        (void)fprintf(stderr, "Workload request failed: %s\\n",
+            opencloud_workload_manager_result_name((opencloud_workload_manager_result)response->result));
+        free(response); return 1;
+    }
+    for (i = 0; i < (int)response->record_count; ++i)
+        (void)workload_print_record(&response->records[i], operation == OPENCLOUD_WORKLOAD_RPC_LOGS);
+    if (operation == OPENCLOUD_WORKLOAD_RPC_SUBMIT)
+        (void)printf("Workload accepted: %s\\n", request.spec.workload_id);
+    free(response);
+    return 0;
+}
 
 int main(int argc, char **argv)
 {
@@ -329,6 +448,9 @@ int main(int argc, char **argv)
         (void)fprintf(stderr, "Unknown identity command.\n");
         return 2;
     }
+
+    if (argc >= 3 && strcmp(argv[1], "workload") == 0)
+        return run_workload_command(argc, argv);
 
     if (argc >= 3 && strcmp(argv[1], "cluster") == 0) {
         const char *trust = option_value(argc, argv, "--trust");
