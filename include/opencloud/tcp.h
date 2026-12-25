@@ -18,7 +18,8 @@ typedef enum opencloud_tcp_result {
     OPENCLOUD_TCP_ERROR_BIND,
     OPENCLOUD_TCP_ERROR_LISTEN,
     OPENCLOUD_TCP_ERROR_CONNECT,
-    OPENCLOUD_TCP_ERROR_ACCEPT
+    OPENCLOUD_TCP_ERROR_ACCEPT,
+    OPENCLOUD_TCP_TIMEOUT
 } opencloud_tcp_result;
 
 /* Blocking IPv4/IPv6 TCP helpers. Returned sockets are owned by the caller. */
