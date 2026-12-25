@@ -76,6 +76,7 @@ struct oc_cluster_server {
     oc_cluster_peer_task tasks[OPENCLOUD_CLUSTER_MAX_PEERS];
     int occupied[OPENCLOUD_CLUSTER_MAX_PEERS];
     uint64_t heartbeat_timeout_seconds;
+    const char *snapshot_path;
     opencloud_cluster_continue_fn should_continue;
     void *callback_context;
 };
@@ -206,7 +207,8 @@ static int oc_cluster_start_task(oc_cluster_server *server, opencloud_socket soc
 int opencloud_cluster_serve(
     const char *bind_host, const char *service,
     const char *identity_directory, const char *trust_path,
-    const char *trusted_peer_bundle, uint64_t heartbeat_timeout_seconds,
+    const char *trusted_peer_bundle, const char *inventory_snapshot_path,
+    uint64_t heartbeat_timeout_seconds,
     opencloud_cluster_continue_fn should_continue, void *context)
 {
     oc_cluster_server server;
@@ -214,8 +216,8 @@ int opencloud_cluster_serve(
     int result = 1;
     size_t i;
     if (identity_directory == NULL || trust_path == NULL ||
-        trusted_peer_bundle == NULL || should_continue == NULL ||
-        heartbeat_timeout_seconds == 0U)
+        trusted_peer_bundle == NULL || inventory_snapshot_path == NULL ||
+        should_continue == NULL || heartbeat_timeout_seconds == 0U)
         return 2;
     (void)memset(&server, 0, sizeof(server));
     if (opencloud_cluster_trust_load(trust_path, &server.registry) != OPENCLOUD_CLUSTER_OK ||
@@ -223,8 +225,23 @@ int opencloud_cluster_serve(
         (void)fprintf(stderr, "Cannot load a non-empty cluster trust registry.\n");
         return 1;
     }
+    {
+        FILE *snapshot = fopen(inventory_snapshot_path, "r");
+        if (snapshot != NULL) {
+            (void)fclose(snapshot);
+            if (opencloud_cluster_snapshot_load(inventory_snapshot_path,
+                    &server.registry) != OPENCLOUD_CLUSTER_OK) {
+                (void)fprintf(stderr, "Inventory snapshot is invalid or mismatched.\\n");
+                return 1;
+            }
+        } else if (errno != ENOENT) {
+            (void)fprintf(stderr, "Cannot access inventory snapshot.\\n");
+            return 1;
+        }
+    }
     oc_mutex_init(&server.mutex);
     server.heartbeat_timeout_seconds = heartbeat_timeout_seconds;
+    server.snapshot_path = inventory_snapshot_path;
     server.should_continue = should_continue;
     server.callback_context = context;
     if (opencloud_tcp_listen(bind_host, service, 64, &listener) != OPENCLOUD_TCP_OK) {
