@@ -1,6 +1,6 @@
 # Mutual-TLS Node Transport and Protocol
 
-**Status:** The repository now provides a blocking TCP socket helper, a TLS 1.3 mutual-authentication channel, and a bounded version-1 message framing layer. A POSIX integration test connects two local TLS peers and exchanges a framed message.
+**Status:** The repository now provides a blocking TCP socket helper, a TLS 1.3 mutual-authentication channel, and a bounded version-1 message framing layer. A POSIX integration test connects two local TLS peers and exchanges a framed message. The cluster membership state machine is a separate library component with unit coverage.
 
 ## TCP sockets
 
