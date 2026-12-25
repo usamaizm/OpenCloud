@@ -48,7 +48,8 @@ A checkbox is complete only when code and tests support the claim. Platform supp
 
 ## Stage 4 — Cluster and scheduling
 
-- [ ] Cluster membership and desired-state reconciliation.
+- [x] Initial JOIN/HEARTBEAT/LEAVE membership state machine and lease-based stale detection.
+- [ ] Persistent membership, desired-state reconciliation, coordinator recovery, and replay protection.
 - [ ] Capability-driven placement and resource accounting.
 - [ ] Scheduling constraints and affinity rules.
 - [ ] Mixed-OS/architecture interoperability testing.
@@ -82,4 +83,5 @@ Do not claim universal platform support because the code compiles. Publish a tes
 - [ ] Cross-platform socket/TLS handle validation and Windows integration test.
 - [ ] Nonblocking I/O, deadlines, cancellation, reconnect, and graceful listener lifecycle.
 - [ ] Protocol message catalogue, version negotiation, and request correlation.
-- [ ] Explicit peer enrollment, authorization, cluster membership, heartbeats, and inventory exchange.
+- [ ] Durable peer enrollment/trust storage, authorization, and network message dispatch.
+- [ ] Remote heartbeat and inventory exchange over a running agent service.
