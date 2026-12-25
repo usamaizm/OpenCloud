@@ -81,7 +81,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md), [DEPLOYMENT_MODEL.md](DEPLOYMENT_MODEL.m
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md). In particular, automatic trust enrollment, socket management, protocol framing, authorization, rotation/revocation, and remote heartbeat reporting remain unfinished.
+See [ROADMAP.md](ROADMAP.md). In particular, durable trust enrollment, network message dispatch, authorization, rotation/revocation, and a running remote heartbeat service remain unfinished.
 
 ## Ecosystem
 
