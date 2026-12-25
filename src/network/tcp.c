@@ -9,10 +9,18 @@ typedef SOCKET oc_native_socket;
 #define OC_BAD_SOCKET INVALID_SOCKET
 #define oc_last_error() WSAGetLastError()
 #define oc_close_socket closesocket
-static int oc_network_init(void)
+static INIT_ONCE oc_winsock_once = INIT_ONCE_STATIC_INIT;
+static BOOL CALLBACK oc_winsock_initialize(PINIT_ONCE once, PVOID parameter, PVOID *context)
 {
     WSADATA data;
+    (void)once;
+    (void)parameter;
+    (void)context;
     return WSAStartup(MAKEWORD(2, 2), &data) == 0;
+}
+static int oc_network_init(void)
+{
+    return InitOnceExecuteOnce(&oc_winsock_once, oc_winsock_initialize, NULL, NULL) != 0;
 }
 #else
 #include <sys/types.h>
@@ -141,9 +149,6 @@ void opencloud_tcp_close(opencloud_socket socket_handle)
 {
     if (socket_handle == OPENCLOUD_INVALID_SOCKET) return;
     oc_close_socket(to_native_socket(socket_handle));
-#if defined(_WIN32)
-    (void)WSACleanup();
-#endif
 }
 
 const char *opencloud_tcp_result_name(opencloud_tcp_result result)
