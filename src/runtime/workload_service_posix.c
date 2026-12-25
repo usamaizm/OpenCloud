@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <sys/time.h>
 #include <stdio.h>
@@ -269,6 +270,7 @@ int opencloud_workload_supervisor_run(
     opencloud_workload_manager_init(&manager);
     if (load_state(state_path, &manager) != 0) return 1;
     if (save_state(state_path, &manager) != 0) return 1;
+    (void)signal(SIGPIPE, SIG_IGN);
     listener = make_listener(socket_path);
     if (listener < 0) return 1;
     while (should_continue(context)) {
