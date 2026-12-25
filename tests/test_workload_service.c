@@ -4,6 +4,7 @@
 #include <assert.h>
 #include <pthread.h>
 #include <stdio.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -12,13 +13,13 @@
 typedef struct service_context {
     const char *socket_path;
     const char *state_path;
-    volatile int running;
+    atomic_int running;
     int result;
 } service_context;
 
 static int keep_running(void *context)
 {
-    return ((service_context *)context)->running != 0;
+    return atomic_load(&((service_context *)context)->running) != 0;
 }
 
 static void *service_thread(void *context)
@@ -57,7 +58,7 @@ int main(void)
     (void)memset(&service, 0, sizeof(service));
     service.socket_path = socket_path;
     service.state_path = state_path;
-    service.running = 1;
+    atomic_store(&service.running, 1);
     response = (opencloud_workload_rpc_response *)calloc(1U, sizeof(*response));
     assert(response != NULL);
 
@@ -99,7 +100,7 @@ int main(void)
     assert(memcmp(response->records[0].output, "durable-output",
                   response->records[0].output_size) == 0);
 
-    service.running = 0;
+    atomic_store(&service.running, 0);
     assert(pthread_join(thread, NULL) == 0);
     assert(service.result == 0);
 
