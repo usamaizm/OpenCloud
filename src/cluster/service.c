@@ -27,6 +27,18 @@ static uint64_t monotonic_seconds(void)
 #endif
 }
 
+static void sleep_milliseconds(uint32_t milliseconds)
+{
+#if defined(_WIN32)
+    Sleep((DWORD)milliseconds);
+#else
+    struct timespec request;
+    request.tv_sec = (time_t)(milliseconds / 1000U);
+    request.tv_nsec = (long)(milliseconds % 1000U) * 1000000L;
+    (void)nanosleep(&request, NULL);
+#endif
+}
+
 static void sleep_one_second(void)
 {
 #if defined(_WIN32)
@@ -162,7 +174,24 @@ static int oc_cluster_start_task(oc_cluster_server *server, opencloud_socket soc
     oc_cluster_peer_task *task = NULL;
     oc_mutex_lock(&server->mutex);
     if (server->occupied[peer_index] != 0) {
+        for (i = 0U; i < OPENCLOUD_CLUSTER_MAX_PEERS; ++i) {
+            if (server->tasks[i].active != 0 &&
+                server->tasks[i].peer_index == peer_index) {
+                opencloud_tcp_interrupt(server->tasks[i].socket_handle);
+                break;
+            }
+        }
         oc_mutex_unlock(&server->mutex);
+        for (i = 0U; i < 20U; ++i) {
+            sleep_milliseconds(100U);
+            oc_mutex_lock(&server->mutex);
+            if (server->occupied[peer_index] == 0) {
+                oc_mutex_unlock(&server->mutex);
+                return oc_cluster_start_task(server, socket_handle, channel,
+                    fingerprint, peer_index);
+            }
+            oc_mutex_unlock(&server->mutex);
+        }
         return 0;
     }
     for (i = 0U; i < OPENCLOUD_CLUSTER_MAX_PEERS; ++i) {
