@@ -8,6 +8,7 @@ project(OpenCloud
 
 include(CTest)
 find_package(OpenSSL 1.1.1 REQUIRED COMPONENTS Crypto SSL)
+find_package(Threads REQUIRED)
 
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -30,7 +31,7 @@ target_include_directories(opencloud_core PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
 )
 target_compile_features(opencloud_core PUBLIC c_std_17)
-target_link_libraries(opencloud_core PUBLIC OpenSSL::Crypto OpenSSL::SSL)
+target_link_libraries(opencloud_core PUBLIC OpenSSL::Crypto OpenSSL::SSL Threads::Threads)
 if(WIN32)
     target_link_libraries(opencloud_core PUBLIC ws2_32)
 endif()
@@ -54,7 +55,6 @@ if(BUILD_TESTING)
     add_test(NAME opencloud_cluster_tests COMMAND opencloud_cluster_tests)
 
     if(NOT WIN32)
-        find_package(Threads REQUIRED)
         add_executable(opencloud_transport_tests tests/test_transport.c)
         target_link_libraries(opencloud_transport_tests PRIVATE opencloud_core Threads::Threads)
         add_test(NAME opencloud_transport_tests COMMAND opencloud_transport_tests)
