@@ -1,0 +1,162 @@
+#include "opencloud/tcp.h"
+
+#include <stddef.h>
+#include <string.h>
+#if defined(_WIN32)
+#include <winsock2.h>
+#include <ws2tcpip.h>
+typedef SOCKET oc_native_socket;
+#define OC_BAD_SOCKET INVALID_SOCKET
+#define oc_last_error() WSAGetLastError()
+#define oc_close_socket closesocket
+static int oc_network_init(void)
+{
+    WSADATA data;
+    return WSAStartup(MAKEWORD(2, 2), &data) == 0;
+}
+#else
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <unistd.h>
+typedef int oc_native_socket;
+#define OC_BAD_SOCKET (-1)
+#define oc_last_error() 0
+#define oc_close_socket close
+static int oc_network_init(void) { return 1; }
+#endif
+
+static opencloud_socket to_public_socket(oc_native_socket socket_value)
+{
+    return (opencloud_socket)socket_value;
+}
+
+static oc_native_socket to_native_socket(opencloud_socket socket_value)
+{
+    return (oc_native_socket)socket_value;
+}
+
+static opencloud_tcp_result make_socket(const struct addrinfo *address,
+                                         oc_native_socket *output)
+{
+    oc_native_socket value = socket(address->ai_family, address->ai_socktype,
+                                    address->ai_protocol);
+    if (value == OC_BAD_SOCKET) return OPENCLOUD_TCP_ERROR_SOCKET;
+    *output = value;
+    return OPENCLOUD_TCP_OK;
+}
+
+opencloud_tcp_result opencloud_tcp_listen(const char *host, const char *service,
+                                           int backlog, opencloud_socket *listener)
+{
+    struct addrinfo hints;
+    struct addrinfo *addresses = NULL;
+    struct addrinfo *current;
+    oc_native_socket value = OC_BAD_SOCKET;
+    opencloud_tcp_result result = OPENCLOUD_TCP_ERROR_BIND;
+    int lookup;
+    if (service == NULL || service[0] == '\0' || listener == NULL || backlog <= 0)
+        return OPENCLOUD_TCP_ERROR_ARGUMENT;
+    *listener = OPENCLOUD_INVALID_SOCKET;
+    if (!oc_network_init()) return OPENCLOUD_TCP_ERROR_SOCKET;
+    (void)memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_protocol = IPPROTO_TCP;
+    hints.ai_flags = AI_PASSIVE;
+    lookup = getaddrinfo(host, service, &hints, &addresses);
+    if (lookup != 0) return OPENCLOUD_TCP_ERROR_RESOLVE;
+    for (current = addresses; current != NULL; current = current->ai_next) {
+        int reuse = 1;
+        if (make_socket(current, &value) != OPENCLOUD_TCP_OK) continue;
+        (void)setsockopt(value, SOL_SOCKET, SO_REUSEADDR,
+#if defined(_WIN32)
+                         (const char *)&reuse,
+#else
+                         &reuse,
+#endif
+                         (int)sizeof(reuse));
+        if (bind(value, current->ai_addr, (int)current->ai_addrlen) == 0) {
+            if (listen(value, backlog) == 0) {
+                *listener = to_public_socket(value);
+                result = OPENCLOUD_TCP_OK;
+                value = OC_BAD_SOCKET;
+            } else result = OPENCLOUD_TCP_ERROR_LISTEN;
+            break;
+        }
+    }
+    if (value != OC_BAD_SOCKET) oc_close_socket(value);
+    freeaddrinfo(addresses);
+    return result;
+}
+
+opencloud_tcp_result opencloud_tcp_accept(opencloud_socket listener,
+                                           opencloud_socket *client)
+{
+    oc_native_socket accepted;
+    if (listener == OPENCLOUD_INVALID_SOCKET || client == NULL)
+        return OPENCLOUD_TCP_ERROR_ARGUMENT;
+    accepted = accept(to_native_socket(listener), NULL, NULL);
+    if (accepted == OC_BAD_SOCKET) return OPENCLOUD_TCP_ERROR_ACCEPT;
+    *client = to_public_socket(accepted);
+    return OPENCLOUD_TCP_OK;
+}
+
+opencloud_tcp_result opencloud_tcp_connect(const char *host, const char *service,
+                                            opencloud_socket *connection)
+{
+    struct addrinfo hints;
+    struct addrinfo *addresses = NULL;
+    struct addrinfo *current;
+    oc_native_socket value = OC_BAD_SOCKET;
+    opencloud_tcp_result result = OPENCLOUD_TCP_ERROR_CONNECT;
+    if (host == NULL || host[0] == '\0' || service == NULL ||
+        service[0] == '\0' || connection == NULL)
+        return OPENCLOUD_TCP_ERROR_ARGUMENT;
+    *connection = OPENCLOUD_INVALID_SOCKET;
+    if (!oc_network_init()) return OPENCLOUD_TCP_ERROR_SOCKET;
+    (void)memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_protocol = IPPROTO_TCP;
+    if (getaddrinfo(host, service, &hints, &addresses) != 0)
+        return OPENCLOUD_TCP_ERROR_RESOLVE;
+    for (current = addresses; current != NULL; current = current->ai_next) {
+        if (make_socket(current, &value) != OPENCLOUD_TCP_OK) continue;
+        if (connect(value, current->ai_addr, (int)current->ai_addrlen) == 0) {
+            *connection = to_public_socket(value);
+            value = OC_BAD_SOCKET;
+            result = OPENCLOUD_TCP_OK;
+            break;
+        }
+        oc_close_socket(value);
+        value = OC_BAD_SOCKET;
+    }
+    if (value != OC_BAD_SOCKET) oc_close_socket(value);
+    freeaddrinfo(addresses);
+    return result;
+}
+
+void opencloud_tcp_close(opencloud_socket socket_handle)
+{
+    if (socket_handle == OPENCLOUD_INVALID_SOCKET) return;
+    oc_close_socket(to_native_socket(socket_handle));
+#if defined(_WIN32)
+    (void)WSACleanup();
+#endif
+}
+
+const char *opencloud_tcp_result_name(opencloud_tcp_result result)
+{
+    switch (result) {
+    case OPENCLOUD_TCP_OK: return "ok";
+    case OPENCLOUD_TCP_ERROR_ARGUMENT: return "invalid argument";
+    case OPENCLOUD_TCP_ERROR_RESOLVE: return "address resolution failed";
+    case OPENCLOUD_TCP_ERROR_SOCKET: return "socket initialization or creation failed";
+    case OPENCLOUD_TCP_ERROR_BIND: return "bind failed";
+    case OPENCLOUD_TCP_ERROR_LISTEN: return "listen failed";
+    case OPENCLOUD_TCP_ERROR_CONNECT: return "connect failed";
+    case OPENCLOUD_TCP_ERROR_ACCEPT: return "accept failed";
+    default: return "unknown TCP error";
+    }
+}
