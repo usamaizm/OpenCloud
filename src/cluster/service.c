@@ -277,6 +277,12 @@ int opencloud_cluster_serve(
             opencloud_tcp_close(accepted);
             continue;
         }
+        {
+            const uint64_t timeout_ms = heartbeat_timeout_seconds * 1000U;
+            const uint32_t bounded_timeout = timeout_ms > 86400000U ?
+                86400000U : (uint32_t)timeout_ms;
+            (void)opencloud_tcp_set_io_timeout(accepted, bounded_timeout);
+        }
         oc_mutex_lock(&server.mutex);
         for (peer_index = 0U; peer_index < server.registry.peer_count; ++peer_index) {
             if (strcmp(server.registry.peers[peer_index].fingerprint, fingerprint) == 0) {
@@ -403,6 +409,7 @@ static int opencloud_cluster_agent_once(
         (void)fprintf(stderr, "Unable to connect to cluster coordinator.\n");
         return 1;
     }
+    (void)opencloud_tcp_set_io_timeout(socket_handle, 5000U);
     if (opencloud_tls_channel_connect(&channel, (intptr_t)socket_handle,
             identity_directory, coordinator_certificate, coordinator_fingerprint) !=
             OPENCLOUD_TRANSPORT_OK) {
