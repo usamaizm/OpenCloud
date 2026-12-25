@@ -108,8 +108,10 @@ opencloud_workload_manager_result opencloud_workload_manager_stop(
         }
         if (record->state != OPENCLOUD_WORKLOAD_STATE_RUNNING)
             return OPENCLOUD_WORKLOAD_MANAGER_ERROR_STATE;
+        (void)opencloud_workload_manager_collect_output(manager, workload_id);
         if (opencloud_workload_stop(&record->process) != OPENCLOUD_WORKLOAD_OK)
             return OPENCLOUD_WORKLOAD_MANAGER_ERROR_BACKEND;
+        (void)opencloud_workload_manager_collect_output(manager, workload_id);
         record->state = OPENCLOUD_WORKLOAD_STATE_STOPPED;
         record->finished_at = now_seconds;
         return OPENCLOUD_WORKLOAD_MANAGER_OK;
