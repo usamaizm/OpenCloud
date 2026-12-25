@@ -100,6 +100,19 @@ int main(void)
     assert(memcmp(response->records[0].output, "durable-output",
                   response->records[0].output_size) == 0);
 
+    request_init(&request, OPENCLOUD_WORKLOAD_RPC_SUBMIT);
+    opencloud_workload_spec_init(&request.spec);
+    (void)snprintf(request.spec.workload_id, sizeof(request.spec.workload_id), "shutdown-task");
+    (void)snprintf(request.spec.executable, sizeof(request.spec.executable), "/usr/bin/sleep");
+    request.spec.argument_count = 1U;
+    (void)snprintf(request.spec.arguments[0], sizeof(request.spec.arguments[0]), "30");
+    assert(opencloud_workload_client_call(socket_path, &request, response) == 0);
+    assert(response->result == OPENCLOUD_WORKLOAD_MANAGER_OK);
+    request_init(&request, OPENCLOUD_WORKLOAD_RPC_START);
+    (void)snprintf(request.workload_id, sizeof(request.workload_id), "shutdown-task");
+    assert(opencloud_workload_client_call(socket_path, &request, response) == 0);
+    assert(response->result == OPENCLOUD_WORKLOAD_MANAGER_OK);
+
     atomic_store(&service.running, 0);
     assert(pthread_join(thread, NULL) == 0);
     assert(service.result == 0);
@@ -119,8 +132,13 @@ int main(void)
     assert(response->record_count == 1U);
     assert(response->records[0].state == OPENCLOUD_WORKLOAD_STATE_EXITED);
     assert(response->records[0].output_size == strlen("durable-output"));
+    request_init(&request, OPENCLOUD_WORKLOAD_RPC_INSPECT);
+    (void)snprintf(request.workload_id, sizeof(request.workload_id), "shutdown-task");
+    assert(opencloud_workload_client_call(socket_path, &request, response) == 0);
+    assert(response->result == OPENCLOUD_WORKLOAD_MANAGER_OK);
+    assert(response->records[0].state == OPENCLOUD_WORKLOAD_STATE_STOPPED);
 
-    service.running = 0;
+    atomic_store(&service.running, 0);
     assert(pthread_join(thread, NULL) == 0);
     assert(service.result == 0);
     free(response);
