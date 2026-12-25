@@ -355,7 +355,7 @@ int opencloud_cluster_serve_peer(
     return result;
 }
 
-int opencloud_cluster_agent_run(
+static int opencloud_cluster_agent_once(
     const char *host, const char *service,
     const char *identity_directory, const char *coordinator_certificate,
     const char *coordinator_fingerprint, const char *node_id,
@@ -426,4 +426,36 @@ cleanup:
     opencloud_tls_channel_close(&channel);
     opencloud_tcp_close(socket_handle);
     return result;
+}
+
+
+int opencloud_cluster_agent_run(
+    const char *host, const char *service,
+    const char *identity_directory, const char *coordinator_certificate,
+    const char *coordinator_fingerprint, const char *node_id,
+    uint32_t heartbeat_interval_seconds,
+    opencloud_cluster_continue_fn should_continue, void *context)
+{
+    unsigned int backoff = 1U;
+    int result;
+    if (should_continue == NULL) return 2;
+    while (should_continue(context) != 0) {
+        result = opencloud_cluster_agent_once(host, service, identity_directory,
+            coordinator_certificate, coordinator_fingerprint, node_id,
+            heartbeat_interval_seconds, should_continue, context);
+        if (result == 0 || result == 2 || should_continue(context) == 0)
+            return result;
+        (void)fprintf(stderr, "Cluster connection lost; retrying in %u seconds.\n", backoff);
+        {
+            unsigned int elapsed;
+            for (elapsed = 0U; elapsed < backoff &&
+                 should_continue(context) != 0; ++elapsed)
+                sleep_one_second();
+        }
+        if (backoff < 30U) {
+            backoff *= 2U;
+            if (backoff > 30U) backoff = 30U;
+        }
+    }
+    return 0;
 }
