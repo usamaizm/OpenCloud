@@ -124,8 +124,16 @@ static int save_state(const char *path, const opencloud_workload_manager *manage
             else if (slash == parent) slash[1] = '\0';
             else *slash = '\0';
             directory_fd = open(parent, O_RDONLY);
-            if (directory_fd < 0 || fsync(directory_fd) != 0) result = -1;
-            if (directory_fd >= 0) close(directory_fd);
+            if (directory_fd < 0) result = -1;
+            else {
+                if (fsync(directory_fd) != 0 &&
+                    errno != EINVAL && errno != ENOTSUP
+#ifdef EOPNOTSUPP
+                    && errno != EOPNOTSUPP
+#endif
+                    ) result = -1;
+                close(directory_fd);
+            }
         }
     }
     if (result != 0) (void)unlink(temporary);
