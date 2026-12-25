@@ -4,9 +4,12 @@
 
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "opencloud/agent.h"
+#include "opencloud/cluster.h"
+#include "opencloud/cluster_service.h"
 #include "opencloud/config.h"
 #include "opencloud/identity.h"
 #include "opencloud/node.h"
@@ -162,6 +165,10 @@ static void print_usage(const char *program)
     (void)printf("  %s agent run [--config FILE]\n", program);
     (void)printf("  %s identity init --dir DIR --id NODE_ID\n", program);
     (void)printf("  %s identity fingerprint --dir DIR\n", program);
+    (void)printf("  %s cluster approve --trust FILE --id ID --fingerprint SHA256\n", program);
+    (void)printf("  %s cluster list --trust FILE\n", program);
+    (void)printf("  %s cluster serve --trust FILE --identity-dir DIR --peer-id ID --peer-cert FILE --peer-fingerprint SHA256 --port PORT [--bind HOST] [--timeout SEC]\n", program);
+    (void)printf("  %s cluster join --identity-dir DIR --id ID --host HOST --port PORT --coordinator-cert FILE --coordinator-fingerprint SHA256 [--interval SEC]\n", program);
 }
 
 static const char *option_value(int argc, char **argv, const char *option)
@@ -172,6 +179,100 @@ static const char *option_value(int argc, char **argv, const char *option)
     }
     return NULL;
 }
+
+
+static int cluster_approve_command(const char *trust_path, const char *node_id,
+                                   const char *fingerprint)
+{
+    opencloud_cluster cluster;
+    FILE *existing;
+    if (trust_path == NULL || node_id == NULL || fingerprint == NULL) return 2;
+    existing = fopen(trust_path, "r");
+    if (existing != NULL) {
+        (void)fclose(existing);
+        if (opencloud_cluster_trust_load(trust_path, &cluster) != OPENCLOUD_CLUSTER_OK) {
+            (void)fprintf(stderr, "Trust registry is invalid; refusing to replace it.\n");
+            return 1;
+        }
+    } else opencloud_cluster_init(&cluster);
+    if (opencloud_cluster_approve_peer(&cluster, node_id, fingerprint) != OPENCLOUD_CLUSTER_OK) {
+        (void)fprintf(stderr, "Peer approval failed. Check node ID, fingerprint, and capacity.\n");
+        return 1;
+    }
+    if (opencloud_cluster_trust_save(trust_path, &cluster) != OPENCLOUD_CLUSTER_OK) {
+        (void)fprintf(stderr, "Unable to securely save trust registry.\n");
+        return 1;
+    }
+    (void)printf("Approved peer '%s' (%s).\n", node_id, fingerprint);
+    return 0;
+}
+
+static int cluster_list_command(const char *trust_path)
+{
+    opencloud_cluster cluster;
+    size_t i;
+    if (trust_path == NULL || opencloud_cluster_trust_load(trust_path, &cluster) != OPENCLOUD_CLUSTER_OK) {
+        (void)fprintf(stderr, "Unable to load trust registry.\n");
+        return 1;
+    }
+    for (i = 0U; i < cluster.peer_count; ++i)
+        (void)printf("%s %s\n", cluster.peers[i].node_id, cluster.peers[i].fingerprint);
+    return 0;
+}
+
+static int run_cluster_serve(int argc, char **argv)
+{
+    const char *trust = option_value(argc, argv, "--trust");
+    const char *identity = option_value(argc, argv, "--identity-dir");
+    const char *peer_id = option_value(argc, argv, "--peer-id");
+    const char *peer_cert = option_value(argc, argv, "--peer-cert");
+    const char *peer_fp = option_value(argc, argv, "--peer-fingerprint");
+    const char *port = option_value(argc, argv, "--port");
+    const char *bind_host = option_value(argc, argv, "--bind");
+    const char *timeout_text = option_value(argc, argv, "--timeout");
+    unsigned long timeout = 90UL;
+    char *end = NULL;
+    if (trust == NULL || identity == NULL || peer_id == NULL || peer_cert == NULL ||
+        peer_fp == NULL || port == NULL) return 2;
+    if (timeout_text != NULL) {
+        timeout = strtoul(timeout_text, &end, 10);
+        if (end == timeout_text || *end != '\0' || timeout == 0UL || timeout > 86400UL) return 2;
+    }
+    keep_running = 1;
+    (void)signal(SIGINT, handle_signal);
+#ifdef SIGTERM
+    (void)signal(SIGTERM, handle_signal);
+#endif
+    return opencloud_cluster_serve_peer(bind_host, port, identity, trust, peer_id,
+        peer_cert, peer_fp, (uint64_t)timeout, should_continue, NULL);
+}
+
+static int run_cluster_join(int argc, char **argv)
+{
+    const char *identity = option_value(argc, argv, "--identity-dir");
+    const char *node_id = option_value(argc, argv, "--id");
+    const char *host = option_value(argc, argv, "--host");
+    const char *port = option_value(argc, argv, "--port");
+    const char *cert = option_value(argc, argv, "--coordinator-cert");
+    const char *fingerprint = option_value(argc, argv, "--coordinator-fingerprint");
+    const char *interval_text = option_value(argc, argv, "--interval");
+    unsigned long interval = 15UL;
+    char *end = NULL;
+    if (identity == NULL || node_id == NULL || host == NULL || port == NULL ||
+        cert == NULL || fingerprint == NULL) return 2;
+    if (interval_text != NULL) {
+        interval = strtoul(interval_text, &end, 10);
+        if (end == interval_text || *end != '\0' || interval == 0UL || interval > 3600UL) return 2;
+    }
+    keep_running = 1;
+    (void)signal(SIGINT, handle_signal);
+#ifdef SIGTERM
+    (void)signal(SIGTERM, handle_signal);
+#endif
+    return opencloud_cluster_agent_run(host, port, identity, cert, fingerprint,
+        node_id, (uint32_t)interval, should_continue, NULL);
+}
+
 
 int main(int argc, char **argv)
 {
@@ -220,6 +321,17 @@ int main(int argc, char **argv)
             return 0;
         }
         (void)fprintf(stderr, "Unknown identity command.\n");
+        return 2;
+    }
+
+    if (argc >= 3 && strcmp(argv[1], "cluster") == 0) {
+        const char *trust = option_value(argc, argv, "--trust");
+        if (strcmp(argv[2], "approve") == 0)
+            return cluster_approve_command(trust, option_value(argc, argv, "--id"),
+                                           option_value(argc, argv, "--fingerprint"));
+        if (strcmp(argv[2], "list") == 0) return cluster_list_command(trust);
+        if (strcmp(argv[2], "serve") == 0) return run_cluster_serve(argc, argv);
+        if (strcmp(argv[2], "join") == 0) return run_cluster_join(argc, argv);
         return 2;
     }
 
