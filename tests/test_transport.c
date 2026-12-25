@@ -4,6 +4,7 @@
 #include "opencloud/transport.h"
 
 #include <assert.h>
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
 #include <pthread.h>
@@ -62,6 +63,7 @@ static void *server_main(void *opaque)
 
 int main(void)
 {
+    (void)signal(SIGPIPE, SIG_IGN);
     const char *a_dir = "opencloud-tls-a";
     const char *b_dir = "opencloud-tls-b";
     const char *extra_dir = "opencloud-tls-extra";
