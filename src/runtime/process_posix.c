@@ -33,17 +33,17 @@ opencloud_workload_result opencloud_workload_start(const opencloud_workload_spec
 }
 opencloud_workload_result opencloud_workload_read_output(opencloud_workload_process *p,void *b,size_t cap,size_t *n){
  ssize_t r;if(!p||!n||(!b&&cap))return OPENCLOUD_WORKLOAD_ERROR_ARGUMENT;*n=0;if(p->output_handle<0||!cap)return OPENCLOUD_WORKLOAD_OK;
- do{r=read((int)p->output_handle,b,cap);}while(r<0&&errno==EINTR);if(r>0)*n=(size_t)r;else if(r<0&&errno!=EAGAIN&&errno!=EWOULDBLOCK)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;return OPENCLOUD_WORKLOAD_OK;
+ do{r=read((int)p->output_handle,b,cap);}while(r<0&&errno==EINTR);if(r>0)*n=(size_t)r;else if(r==0)close_output(p);else if(errno!=EAGAIN&&errno!=EWOULDBLOCK)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;return OPENCLOUD_WORKLOAD_OK;
 }
 opencloud_workload_result opencloud_workload_poll(opencloud_workload_process *p,int *running,int *code){
  int st;pid_t r;if(!p||!running||!code)return OPENCLOUD_WORKLOAD_ERROR_ARGUMENT;if(!p->active){*running=0;return OPENCLOUD_WORKLOAD_OK;}
  do{r=waitpid((pid_t)p->native_id,&st,WNOHANG);}while(r<0&&errno==EINTR);if(r==0){*running=1;return OPENCLOUD_WORKLOAD_OK;}if(r<0)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
- p->active=0;close_output(p);*running=0;*code=WIFEXITED(st)?WEXITSTATUS(st):(WIFSIGNALED(st)?128+WTERMSIG(st):255);return OPENCLOUD_WORKLOAD_OK;
+ p->active=0;*running=0;*code=WIFEXITED(st)?WEXITSTATUS(st):(WIFSIGNALED(st)?128+WTERMSIG(st):255);return OPENCLOUD_WORKLOAD_OK;
 }
 opencloud_workload_result opencloud_workload_stop(opencloud_workload_process *p){
  unsigned int i;int run=0,code=0;if(!p)return OPENCLOUD_WORKLOAD_ERROR_ARGUMENT;if(!p->active){close_output(p);return OPENCLOUD_WORKLOAD_OK;}
  if(kill((pid_t)p->native_id,SIGTERM)!=0&&errno!=ESRCH)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
  for(i=0;i<20;i++){struct timespec d={0,50000000L};if(opencloud_workload_poll(p,&run,&code)!=OPENCLOUD_WORKLOAD_OK)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;if(!run)return OPENCLOUD_WORKLOAD_OK;(void)nanosleep(&d,NULL);}
  if(kill((pid_t)p->native_id,SIGKILL)!=0&&errno!=ESRCH)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
- while(waitpid((pid_t)p->native_id,NULL,0)<0){if(errno==EINTR)continue;if(errno==ECHILD)break;return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;}p->active=0;close_output(p);return OPENCLOUD_WORKLOAD_OK;
+ while(waitpid((pid_t)p->native_id,NULL,0)<0){if(errno==EINTR)continue;if(errno==ECHILD)break;return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;}p->active=0;return OPENCLOUD_WORKLOAD_OK;
 }
