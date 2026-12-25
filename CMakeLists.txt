@@ -26,6 +26,7 @@ add_library(opencloud_core STATIC
     src/cluster/membership.c
     src/cluster/service.c
     src/runtime/workload.c
+    src/runtime/workload_manager.c
     src/platform/platform.c
 )
 if(WIN32)
