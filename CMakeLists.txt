@@ -46,6 +46,11 @@ if(BUILD_TESTING)
     add_executable(opencloud_core_tests tests/test_core.c)
     target_link_libraries(opencloud_core_tests PRIVATE opencloud_core)
     add_test(NAME opencloud_core_tests COMMAND opencloud_core_tests)
+
+    add_executable(opencloud_cluster_tests tests/test_cluster.c src/cluster/membership.c)
+    target_link_libraries(opencloud_cluster_tests PRIVATE opencloud_core)
+    add_test(NAME opencloud_cluster_tests COMMAND opencloud_cluster_tests)
+
     if(NOT WIN32)
         find_package(Threads REQUIRED)
         add_executable(opencloud_transport_tests tests/test_transport.c)
