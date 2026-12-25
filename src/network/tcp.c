@@ -257,6 +257,7 @@ const char *opencloud_tcp_result_name(opencloud_tcp_result result)
     case OPENCLOUD_TCP_ERROR_LISTEN: return "listen failed";
     case OPENCLOUD_TCP_ERROR_CONNECT: return "connect failed";
     case OPENCLOUD_TCP_ERROR_ACCEPT: return "accept failed";
+    case OPENCLOUD_TCP_TIMEOUT: return "accept timed out";
     default: return "unknown TCP error";
     }
 }
