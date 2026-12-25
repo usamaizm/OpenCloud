@@ -231,12 +231,28 @@ static int make_listener(const char *path)
     if (path == NULL || strlen(path) == 0U || strlen(path) >= sizeof(address.sun_path) ||
         validate_parent_directory(path) != 0)
         return -1;
-    fd = socket(AF_UNIX, SOCK_STREAM, 0);
-    if (fd < 0) return -1;
-    if (set_cloexec(fd) != 0) { close(fd); return -1; }
     (void)memset(&address, 0, sizeof(address));
     address.sun_family = AF_UNIX;
     (void)strncpy(address.sun_path, path, sizeof(address.sun_path) - 1U);
+    if (lstat(path, &socket_stat) == 0) {
+        int probe;
+        int probe_error;
+        if (!S_ISSOCK(socket_stat.st_mode) || socket_stat.st_uid != geteuid() ||
+            (socket_stat.st_mode & (S_IRWXG | S_IRWXO)) != 0) return -1;
+        probe = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (probe < 0) return -1;
+        if (connect(probe, (struct sockaddr *)&address, sizeof(address)) == 0) {
+            close(probe);
+            return -1;
+        }
+        probe_error = errno;
+        close(probe);
+        if (probe_error != ECONNREFUSED && probe_error != ENOENT) return -1;
+        if (unlink(path) != 0) return -1;
+    } else if (errno != ENOENT) return -1;
+    fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0) return -1;
+    if (set_cloexec(fd) != 0) { close(fd); return -1; }
     (void)umask(0077);
     if (bind(fd, (struct sockaddr *)&address, sizeof(address)) != 0) {
         close(fd);
