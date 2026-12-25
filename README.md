@@ -81,7 +81,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md), [DEPLOYMENT_MODEL.md](DEPLOYMENT_MODEL.m
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md). In particular, automated enrollment, multi-peer concurrent dispatch, role-based authorization, rotation/revocation, persistent inventory, and production-grade service lifecycle remain unfinished.
+See [ROADMAP.md](ROADMAP.md). In particular, automated enrollment, role-based authorization, rotation/revocation, replay protection, and production-grade service lifecycle remain unfinished.
 
 ## Ecosystem
 
@@ -98,9 +98,9 @@ Apache License 2.0. See [LICENSE](LICENSE).
 
 ### Initial cluster membership core
 
-The library defines approved-peer JOIN, HEARTBEAT, LEAVE, and INVENTORY messages plus lease-based stale detection. Applying messages requires the TLS-authenticated peer fingerprint, not merely a fingerprint claimed in the payload. Approved identities persist in a local trust file; live membership and inventory state remain in memory. See [Node Transport](docs/NODE_TRANSPORT.md).
+The library defines approved-peer JOIN, HEARTBEAT, LEAVE, and INVENTORY messages plus lease-based stale detection. Applying messages requires the TLS-authenticated peer fingerprint, not merely a fingerprint claimed in the payload. Approved identities persist in a local trust file; inventory snapshots persist separately, while live membership state is rebuilt when nodes reconnect. See [Node Transport](docs/NODE_TRANSPORT.md).
 
 
 ### Running a first two-node cluster (development)
 
-OpenCloud includes an initial blocking coordinator/agent service. The coordinator persists an operator-approved peer registry and pins one remote certificate per process; the worker authenticates the coordinator, sends JOIN, a host inventory report, periodic HEARTBEAT messages, and LEAVE on clean shutdown. See [Node Transport](docs/NODE_TRANSPORT.md). This is a development slice, not a production multi-peer control plane.
+OpenCloud includes a multi-peer coordinator and reconnecting agents. The coordinator authenticates workers using a PEM bundle of approved certificates, dispatches up to 64 peer sessions concurrently, monitors heartbeat leases, and persists validated inventory snapshots. See [Node Transport](docs/NODE_TRANSPORT.md). This remains a development control plane without role-based authorization, replay protection, automatic enrollment, or failover.
