@@ -5,6 +5,7 @@
 #include "opencloud/identity.h"
 #include "opencloud/tcp.h"
 #include "opencloud/transport.h"
+#include "opencloud/platform.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -75,23 +76,35 @@ int opencloud_cluster_serve_peer(
                 identity_directory, peer_certificate, peer_fingerprint) ==
                 OPENCLOUD_TRANSPORT_OK) {
             while (should_continue(context) != 0) {
-                unsigned char payload[OPENCLOUD_CLUSTER_PEER_PAYLOAD_SIZE];
+                unsigned char payload[OPENCLOUD_CLUSTER_INVENTORY_PAYLOAD_SIZE];
                 opencloud_message message;
-                opencloud_cluster_event event;
                 if (opencloud_protocol_receive(&channel, &message, payload,
                         sizeof(payload)) != OPENCLOUD_TRANSPORT_OK)
                     break;
-                if (opencloud_cluster_event_decode(message.type, payload,
-                        message.payload_length, &event) != OPENCLOUD_CLUSTER_OK)
-                    break;
                 opencloud_cluster_expire(&registry, monotonic_seconds(),
                                          heartbeat_timeout_seconds);
-                if (opencloud_cluster_apply(&registry, &event, peer_fingerprint,
-                        monotonic_seconds()) != OPENCLOUD_CLUSTER_OK)
-                    break;
-                (void)printf("cluster peer=%s event=%u state=%d\n",
-                    event.node_id, (unsigned int)event.message_type,
-                    (int)opencloud_cluster_find(&registry, peer_id)->state);
+                if (message.type == OPENCLOUD_MESSAGE_CLUSTER_INVENTORY) {
+                    opencloud_cluster_inventory inventory;
+                    if (opencloud_cluster_inventory_decode(payload,
+                            message.payload_length, &inventory) != OPENCLOUD_CLUSTER_OK ||
+                        opencloud_cluster_inventory_apply(&registry, &inventory,
+                            peer_fingerprint) != OPENCLOUD_CLUSTER_OK)
+                        break;
+                    (void)printf("inventory node=%s os=%s arch=%s cpus=%u memory_bytes=%llu\n",
+                        inventory.node_id, inventory.operating_system,
+                        inventory.architecture, (unsigned int)inventory.logical_cpu_count,
+                        (unsigned long long)inventory.memory_bytes);
+                } else {
+                    opencloud_cluster_event event;
+                    if (opencloud_cluster_event_decode(message.type, payload,
+                            message.payload_length, &event) != OPENCLOUD_CLUSTER_OK ||
+                        opencloud_cluster_apply(&registry, &event, peer_fingerprint,
+                            monotonic_seconds()) != OPENCLOUD_CLUSTER_OK)
+                        break;
+                    (void)printf("cluster peer=%s event=%u state=%d\n",
+                        event.node_id, (unsigned int)event.message_type,
+                        (int)opencloud_cluster_find(&registry, peer_id)->state);
+                }
                 (void)fflush(stdout);
             }
             opencloud_tls_channel_close(&channel);
@@ -137,6 +150,21 @@ int opencloud_cluster_agent_run(
     if (opencloud_cluster_send(&channel, OPENCLOUD_MESSAGE_CLUSTER_JOIN,
             node_id, own_fingerprint) != OPENCLOUD_CLUSTER_OK)
         goto cleanup;
+    {
+        const opencloud_platform_info platform = opencloud_get_platform_info();
+        opencloud_cluster_inventory inventory;
+        (void)memset(&inventory, 0, sizeof(inventory));
+        (void)snprintf(inventory.node_id, sizeof(inventory.node_id), "%s", node_id);
+        (void)snprintf(inventory.fingerprint, sizeof(inventory.fingerprint), "%s", own_fingerprint);
+        (void)snprintf(inventory.operating_system, sizeof(inventory.operating_system), "%s",
+            platform.operating_system != NULL ? platform.operating_system : "unknown");
+        (void)snprintf(inventory.architecture, sizeof(inventory.architecture), "%s",
+            platform.architecture != NULL ? platform.architecture : "unknown");
+        inventory.logical_cpu_count = platform.logical_cpu_count;
+        inventory.memory_bytes = platform.physical_memory_bytes;
+        if (opencloud_cluster_inventory_send(&channel, &inventory) != OPENCLOUD_CLUSTER_OK)
+            goto cleanup;
+    }
     (void)printf("Joined cluster as '%s'.\n", node_id);
     {
         uint32_t elapsed = 0U;
