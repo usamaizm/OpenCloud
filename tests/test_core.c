@@ -2,6 +2,9 @@
 #include <stdio.h>
 #include <string.h>
 #if defined(_WIN32)
+#include <openssl/applink.c>
+#endif
+#if defined(_WIN32)
 #include <direct.h>
 #define oc_mkdir(path, mode) _mkdir(path)
 #define oc_rmdir _rmdir
