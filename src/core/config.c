@@ -13,9 +13,7 @@ static int valid_config(const opencloud_node_config *config)
         memchr(config->node_name, '\0', sizeof(config->node_name)) == NULL ||
         config->node_id[0] == '\0' || config->node_name[0] == '\0' ||
         config->heartbeat_interval_seconds == 0U ||
-        config->heartbeat_interval_seconds > 3600U) {
-        return 0;
-    }
+        config->heartbeat_interval_seconds > 3600U) return 0;
     for (i = 0U; config->node_id[i] != '\0'; ++i) {
         const unsigned char c = (unsigned char)config->node_id[i];
         if (!(isalnum(c) || c == '-' || c == '_' || c == '.')) return 0;
@@ -48,10 +46,8 @@ opencloud_config_result opencloud_config_load(
     char line[512];
     unsigned int seen = 0U;
     opencloud_node_config loaded;
-
-    if (path == NULL || config == NULL || path[0] == '\0') {
+    if (path == NULL || config == NULL || path[0] == '\0')
         return OPENCLOUD_CONFIG_ERROR_ARGUMENT;
-    }
     file = fopen(path, "r");
     if (file == NULL) return OPENCLOUD_CONFIG_ERROR_IO;
 
@@ -61,15 +57,13 @@ opencloud_config_result opencloud_config_load(
         char *key;
         char *value;
         if (strchr(line, '\n') == NULL && !feof(file)) {
-            (void)fclose(file);
-            return OPENCLOUD_CONFIG_ERROR_FORMAT;
+            (void)fclose(file); return OPENCLOUD_CONFIG_ERROR_FORMAT;
         }
         trim(line);
         if (line[0] == '\0' || line[0] == '#') continue;
         separator = strchr(line, '=');
         if (separator == NULL) {
-            (void)fclose(file);
-            return OPENCLOUD_CONFIG_ERROR_FORMAT;
+            (void)fclose(file); return OPENCLOUD_CONFIG_ERROR_FORMAT;
         }
         *separator = '\0';
         key = line;
@@ -96,16 +90,13 @@ opencloud_config_result opencloud_config_load(
             if (end == value || *end != '\0' || parsed > 3600UL) {
                 (void)fclose(file); return OPENCLOUD_CONFIG_ERROR_FORMAT;
             }
-            loaded.heartbeat_interval_seconds = (uint32_t)parsed;
-            seen |= 4U;
+            loaded.heartbeat_interval_seconds = (uint32_t)parsed; seen |= 4U;
         } else {
-            (void)fclose(file);
-            return OPENCLOUD_CONFIG_ERROR_FORMAT;
+            (void)fclose(file); return OPENCLOUD_CONFIG_ERROR_FORMAT;
         }
     }
     if (ferror(file) != 0) {
-        (void)fclose(file);
-        return OPENCLOUD_CONFIG_ERROR_IO;
+        (void)fclose(file); return OPENCLOUD_CONFIG_ERROR_IO;
     }
     (void)fclose(file);
     if (!valid_config(&loaded)) return OPENCLOUD_CONFIG_ERROR_INVALID;
@@ -119,19 +110,21 @@ opencloud_config_result opencloud_config_save(
 )
 {
     FILE *file;
-    if (path == NULL || path[0] == '\0' || config == NULL) {
+    int write_failed;
+    int close_failed;
+    if (path == NULL || path[0] == '\0' || config == NULL)
         return OPENCLOUD_CONFIG_ERROR_ARGUMENT;
-    }
     if (!valid_config(config)) return OPENCLOUD_CONFIG_ERROR_INVALID;
     file = fopen(path, "w");
     if (file == NULL) return OPENCLOUD_CONFIG_ERROR_IO;
-    if (fprintf(file, "node_id=%s\nnode_name=%s\nheartbeat_interval_seconds=%u\n",
-                config->node_id, config->node_name,
-                (unsigned int)config->heartbeat_interval_seconds) < 0 ||
-        fflush(file) != 0 || fclose(file) != 0) {
-        return OPENCLOUD_CONFIG_ERROR_IO;
-    }
-    return OPENCLOUD_CONFIG_OK;
+    write_failed = fprintf(file,
+        "node_id=%s\nnode_name=%s\nheartbeat_interval_seconds=%u\n",
+        config->node_id, config->node_name,
+        (unsigned int)config->heartbeat_interval_seconds) < 0;
+    if (fflush(file) != 0) write_failed = 1;
+    close_failed = fclose(file) != 0;
+    return (write_failed || close_failed) ?
+        OPENCLOUD_CONFIG_ERROR_IO : OPENCLOUD_CONFIG_OK;
 }
 
 const char *opencloud_config_result_name(opencloud_config_result result)
