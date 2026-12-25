@@ -9,6 +9,9 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <sys/stat.h>
 
 typedef struct service_context {
     const char *socket_path;
@@ -55,6 +58,17 @@ int main(void)
     assert(mkdtemp(directory) != NULL);
     (void)snprintf(socket_path, sizeof(socket_path), "%s/control.sock", directory);
     (void)snprintf(state_path, sizeof(state_path), "%s/workloads.state", directory);
+    {
+        struct sockaddr_un stale_address;
+        int stale_socket = socket(AF_UNIX, SOCK_STREAM, 0);
+        assert(stale_socket >= 0);
+        (void)memset(&stale_address, 0, sizeof(stale_address));
+        stale_address.sun_family = AF_UNIX;
+        (void)snprintf(stale_address.sun_path, sizeof(stale_address.sun_path), "%s", socket_path);
+        assert(bind(stale_socket, (struct sockaddr *)&stale_address, sizeof(stale_address)) == 0);
+        assert(chmod(socket_path, 0600) == 0);
+        close(stale_socket);
+    }
     (void)memset(&service, 0, sizeof(service));
     service.socket_path = socket_path;
     service.state_path = state_path;
