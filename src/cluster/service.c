@@ -9,12 +9,12 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <errno.h>
 #include <time.h>
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #else
-#include <errno.h>
 #endif
 
 static uint64_t monotonic_seconds(void)
@@ -231,11 +231,11 @@ int opencloud_cluster_serve(
             (void)fclose(snapshot);
             if (opencloud_cluster_snapshot_load(inventory_snapshot_path,
                     &server.registry) != OPENCLOUD_CLUSTER_OK) {
-                (void)fprintf(stderr, "Inventory snapshot is invalid or mismatched.\\n");
+                (void)fprintf(stderr, "Inventory snapshot is invalid or mismatched.\n");
                 return 1;
             }
         } else if (errno != ENOENT) {
-            (void)fprintf(stderr, "Cannot access inventory snapshot.\\n");
+            (void)fprintf(stderr, "Cannot access inventory snapshot.\n");
             return 1;
         }
     }
