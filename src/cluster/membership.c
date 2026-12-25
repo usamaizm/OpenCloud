@@ -140,6 +140,13 @@ opencloud_cluster_result opencloud_cluster_trust_load(
     opencloud_cluster loaded;
     if (path == NULL || path[0] == '\0' || cluster == NULL)
         return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
+#if !defined(_WIN32)
+    {
+        struct stat metadata;
+        if (stat(path, &metadata) != 0 || (metadata.st_mode & 077U) != 0U)
+            return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+    }
+#endif
     file = fopen(path, "r");
     if (file == NULL) return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
     opencloud_cluster_init(&loaded);
@@ -367,7 +374,13 @@ opencloud_cluster_result opencloud_cluster_inventory_apply(
     size_t i;
     opencloud_cluster_peer *peer = NULL;
     if (cluster == NULL || inventory == NULL || authenticated_peer_fingerprint == NULL ||
-        memchr(authenticated_peer_fingerprint, '\0', OPENCLOUD_CLUSTER_FINGERPRINT_SIZE) == NULL)
+        memchr(authenticated_peer_fingerprint, '\0', OPENCLOUD_CLUSTER_FINGERPRINT_SIZE) == NULL ||
+        memchr(inventory->node_id, '\0', sizeof(inventory->node_id)) == NULL ||
+        memchr(inventory->fingerprint, '\0', sizeof(inventory->fingerprint)) == NULL ||
+        memchr(inventory->operating_system, '\0', sizeof(inventory->operating_system)) == NULL ||
+        memchr(inventory->architecture, '\0', sizeof(inventory->architecture)) == NULL ||
+        !valid_node_id(inventory->node_id) || !valid_fingerprint(inventory->fingerprint) ||
+        inventory->operating_system[0] == '\0' || inventory->architecture[0] == '\0')
         return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
     for (i = 0U; i < cluster->peer_count; ++i) {
         if (strcmp(cluster->peers[i].node_id, inventory->node_id) == 0) {
