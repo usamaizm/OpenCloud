@@ -95,6 +95,11 @@ int main(void)
     assert(opencloud_identity_fingerprint(a_dir, a_fp, sizeof(a_fp)) == OPENCLOUD_IDENTITY_OK);
     assert(opencloud_identity_fingerprint(b_dir, b_fp, sizeof(b_fp)) == OPENCLOUD_IDENTITY_OK);
     assert(opencloud_tcp_listen("127.0.0.1", "0", 4, &listener) == OPENCLOUD_TCP_OK);
+    {
+        opencloud_socket no_client = OPENCLOUD_INVALID_SOCKET;
+        assert(opencloud_tcp_accept_timeout(listener, &no_client, 10U) ==
+            OPENCLOUD_TCP_TIMEOUT);
+    }
     port = opencloud_tcp_bound_port(listener);
     assert(port != 0U);
     (void)snprintf(service, sizeof(service), "%u", (unsigned int)port);
