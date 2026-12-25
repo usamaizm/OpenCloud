@@ -5,6 +5,8 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <stdlib.h>
+#include <sys/time.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -184,8 +186,11 @@ static int make_listener(const char *path)
     address.sun_family = AF_UNIX;
     (void)strncpy(address.sun_path, path, sizeof(address.sun_path) - 1U);
     (void)umask(0077);
-    if (bind(fd, (struct sockaddr *)&address, sizeof(address)) != 0 ||
-        chmod(path, S_IRUSR | S_IWUSR) != 0 || listen(fd, 16) != 0) {
+    if (bind(fd, (struct sockaddr *)&address, sizeof(address)) != 0) {
+        close(fd);
+        return -1;
+    }
+    if (chmod(path, S_IRUSR | S_IWUSR) != 0 || listen(fd, 16) != 0) {
         close(fd);
         (void)unlink(path);
         return -1;
