@@ -175,6 +175,120 @@ opencloud_cluster_result opencloud_cluster_trust_load(
     return OPENCLOUD_CLUSTER_OK;
 }
 
+
+static int snapshot_field_valid(const char *value, size_t capacity)
+{
+    return value != NULL && value[0] != '\0' &&
+        memchr(value, '\0', capacity) != NULL &&
+        strchr(value, '|') == NULL && strchr(value, '\n') == NULL &&
+        strchr(value, '\r') == NULL;
+}
+
+opencloud_cluster_result opencloud_cluster_snapshot_save(
+    const char *path, const opencloud_cluster *cluster)
+{
+    char temporary[1024];
+    FILE *file;
+    size_t i;
+    int failed = 0;
+    int length;
+    if (path == NULL || path[0] == '\0' || cluster == NULL ||
+        cluster->peer_count > OPENCLOUD_CLUSTER_MAX_PEERS)
+        return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
+    length = snprintf(temporary, sizeof(temporary), "%s.tmp", path);
+    if (length <= 0 || (size_t)length >= sizeof(temporary))
+        return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
+    file = fopen(temporary, "wx");
+    if (file == NULL) return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+#if !defined(_WIN32)
+    if (fchmod(fileno(file), 0600) != 0) failed = 1;
+#else
+    if (_chmod(temporary, _S_IREAD | _S_IWRITE) != 0) failed = 1;
+#endif
+    for (i = 0U; !failed && i < cluster->peer_count; ++i) {
+        const opencloud_cluster_peer *peer = &cluster->peers[i];
+        if (peer->operating_system[0] == '\0') continue;
+        if (!valid_node_id(peer->node_id) || !valid_fingerprint(peer->fingerprint) ||
+            !snapshot_field_valid(peer->operating_system, sizeof(peer->operating_system)) ||
+            !snapshot_field_valid(peer->architecture, sizeof(peer->architecture)) ||
+            fprintf(file, "%s|%s|%s|%s|%u|%llu\n", peer->node_id,
+                peer->fingerprint, peer->operating_system, peer->architecture,
+                (unsigned int)peer->logical_cpu_count,
+                (unsigned long long)peer->memory_bytes) < 0)
+            failed = 1;
+    }
+    if (fflush(file) != 0) failed = 1;
+    if (fclose(file) != 0) failed = 1;
+    if (failed) {
+        (void)remove(temporary);
+        return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+    }
+#if defined(_WIN32)
+    (void)remove(path);
+#endif
+    if (rename(temporary, path) != 0) {
+        (void)remove(temporary);
+        return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+    }
+    return OPENCLOUD_CLUSTER_OK;
+}
+
+opencloud_cluster_result opencloud_cluster_snapshot_load(
+    const char *path, opencloud_cluster *cluster)
+{
+    FILE *file;
+    char line[512];
+    opencloud_cluster loaded;
+    if (path == NULL || path[0] == '\0' || cluster == NULL)
+        return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
+#if !defined(_WIN32)
+    {
+        struct stat metadata;
+        if (stat(path, &metadata) != 0 || (metadata.st_mode & 077U) != 0U)
+            return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+    }
+#endif
+    file = fopen(path, "r");
+    if (file == NULL) return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+    loaded = *cluster;
+    while (fgets(line, (int)sizeof(line), file) != NULL) {
+        char node_id[OPENCLOUD_CLUSTER_NODE_ID_SIZE];
+        char fingerprint[OPENCLOUD_CLUSTER_FINGERPRINT_SIZE];
+        char os[64];
+        char arch[64];
+        unsigned int cpus;
+        unsigned long long memory;
+        char extra;
+        char *newline = strchr(line, '\n');
+        opencloud_cluster_peer *peer = NULL;
+        size_t i;
+        if (newline == NULL) { (void)fclose(file); return OPENCLOUD_CLUSTER_ERROR_PROTOCOL; }
+        *newline = '\0';
+        if (sscanf(line, "%63[^|]|%95[^|]|%63[^|]|%63[^|]|%u|%llu%c",
+                node_id, fingerprint, os, arch, &cpus, &memory, &extra) != 6 ||
+            !valid_node_id(node_id) || !valid_fingerprint(fingerprint) ||
+            os[0] == '\0' || arch[0] == '\0') {
+            (void)fclose(file); return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+        }
+        for (i = 0U; i < loaded.peer_count; ++i) {
+            if (strcmp(loaded.peers[i].node_id, node_id) == 0) {
+                peer = &loaded.peers[i]; break;
+            }
+        }
+        if (peer == NULL || strcmp(peer->fingerprint, fingerprint) != 0) {
+            (void)fclose(file); return OPENCLOUD_CLUSTER_ERROR_IDENTITY_MISMATCH;
+        }
+        (void)snprintf(peer->operating_system, sizeof(peer->operating_system), "%s", os);
+        (void)snprintf(peer->architecture, sizeof(peer->architecture), "%s", arch);
+        peer->logical_cpu_count = (uint32_t)cpus;
+        peer->memory_bytes = (uint64_t)memory;
+    }
+    if (ferror(file) != 0) { (void)fclose(file); return OPENCLOUD_CLUSTER_ERROR_PROTOCOL; }
+    (void)fclose(file);
+    *cluster = loaded;
+    return OPENCLOUD_CLUSTER_OK;
+}
+
 void opencloud_cluster_init(opencloud_cluster *cluster)
 {
     if (cluster != NULL) (void)memset(cluster, 0, sizeof(*cluster));
