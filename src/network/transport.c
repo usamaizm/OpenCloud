@@ -4,6 +4,10 @@
 #include <limits.h>
 #include <stdio.h>
 #include <string.h>
+#if !defined(_WIN32)
+#include <sys/types.h>
+#include <sys/socket.h>
+#endif
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
@@ -78,6 +82,14 @@ static opencloud_transport_result channel_handshake(
     channel->context = NULL;
     channel->session = NULL;
 
+#if defined(SO_NOSIGPIPE) && !defined(_WIN32)
+    {
+        int no_sigpipe = 1;
+        if (setsockopt((int)socket_handle, SOL_SOCKET, SO_NOSIGPIPE,
+                       &no_sigpipe, (socklen_t)sizeof(no_sigpipe)) != 0)
+            return OPENCLOUD_TRANSPORT_ERROR_IO;
+    }
+#endif
     context = SSL_CTX_new(TLS_method());
     if (context == NULL ||
         SSL_CTX_set_min_proto_version(context, TLS1_3_VERSION) != 1 ||
