@@ -71,6 +71,16 @@ int main(void)
     assert(opencloud_cluster_event_decode(event.message_type, payload,
            sizeof(payload), &event) == OPENCLOUD_CLUSTER_ERROR_PROTOCOL);
 
+    assert(opencloud_cluster_trust_save("opencloud-trust-test.db", &cluster) == OPENCLOUD_CLUSTER_OK);
+    {
+        opencloud_cluster loaded;
+        opencloud_cluster_init(&loaded);
+        assert(opencloud_cluster_trust_load("opencloud-trust-test.db", &loaded) == OPENCLOUD_CLUSTER_OK);
+        assert(loaded.peer_count == 1U);
+        assert(strcmp(loaded.peers[0].node_id, "node-b") == 0);
+        assert(strcmp(loaded.peers[0].fingerprint, "AA:BB:CC") == 0);
+    }
+    (void)remove("opencloud-trust-test.db");
     (void)puts("OpenCloud cluster membership tests passed.");
     return 0;
 }
