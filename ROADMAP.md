@@ -1,89 +1,68 @@
 # OpenCloud Roadmap
 
-This roadmap is staged around portable foundations. A checkbox means work is complete only when code, tests, and documentation support the claim.
+A checkbox is complete only when code and tests support the claim. Platform support is claimed only after CI or documented manual validation.
 
-## Stage 0 — Architecture and C foundation
+## Stage 0 — C foundation
 
-- [x] Establish project identity and initial design principles.
-- [x] Record the initial control-plane and node architecture.
-- [x] Establish deployment-environment agnostic as a core principle.
-- [x] Select C17 as the initial implementation language baseline.
-- [x] Add a CMake-based starter executable and CTest smoke/unit tests.
-- [x] Define initial node configuration and lifecycle API.
-- [x] Add initial OS, architecture, compiler, and logical CPU reporting.
-- [ ] Define the versioned node capability schema and adapter contract.
-- [ ] Define the first supported OS/CPU matrix and threat model.
-- [ ] Validate CI builds for the first compiler/platform matrix.
+- [x] C17 baseline, CMake build, and CTest.
+- [x] Portable node configuration and lifecycle API.
+- [x] Basic OS, architecture, compiler, and CPU discovery.
+- [x] File-based persistence for non-secret node configuration.
+- [x] Physical memory discovery where supported by host APIs.
+- [x] Foreground local agent heartbeat loop with signal-based shutdown.
+- [ ] Atomic configuration writes and platform-enforced file permissions.
+- [ ] Versioned capability schema and adapter contract.
+- [ ] Threat model and first supported platform matrix.
 
-## Stage 1 — First native node
+## Stage 1 — Reliable native node
 
-**Goal:** OpenCloud runs as a local node process on a tested OS.
+- [ ] Stable machine-generated node identity and secure credential storage.
+- [ ] Configuration directory discovery and service-account permissions.
+- [ ] Structured logging, log levels, and diagnostic output.
+- [ ] Service installation, startup, restart policy, and graceful shutdown.
+- [ ] Resource discovery for storage, network interfaces, devices, and accelerators.
+- [ ] Capability schema with explicit unknown/unavailable states.
+- [ ] Health reporting and local diagnostics.
 
-- [x] Provide a minimal executable with help and version output.
-- [x] Provide in-process node initialization, start, and stop transitions.
-- [x] Report operator-configurable node ID and basic host capabilities.
-- [ ] Persist node configuration and identity safely.
-- [ ] Collect memory, storage, device, and network capabilities.
-- [ ] Select and validate the first supported OS and CPU architecture target.
-- [ ] Implement structured logging and graceful process shutdown.
-- [ ] Add periodic health reporting and a real node service.
-- [ ] Add native service installation and lifecycle integration.
+## Stage 2 — Secure distributed agent
 
-## Stage 2 — Portable build and packaging
+- [ ] Authenticated enrollment, identity rotation, and revocation.
+- [ ] Versioned, authenticated, encrypted control protocol.
+- [ ] Remote heartbeat and inventory reporting.
+- [ ] Offline behavior, retry/backoff, and replay protection.
+- [ ] Privilege separation and audit events.
 
-**Goal:** build and distribute supported targets reproducibly.
+## Stage 3 — Workloads and adapters
 
-- [x] Establish C17 and CMake as the initial build baseline.
-- [ ] Validate GCC and Clang builds on supported targets.
-- [ ] Add MSVC build validation.
-- [ ] Add cross-compilation toolchains and architecture test strategy.
-- [ ] Build reproducible native packages for the first supported OS.
-- [ ] Publish a container image for supported roles.
-- [ ] Document container privileges, mounts, namespaces, and limitations.
-- [ ] Define a VM appliance packaging approach.
+- [ ] Define versioned workload specifications and lifecycle contract.
+- [ ] Implement the first local workload backend.
+- [ ] Add inspect, start, stop, restart, and logs.
+- [ ] Add native OS and container runtime adapters.
+- [ ] Test resource limits, failure recovery, and isolation boundaries.
 
-## Stage 3 — Local workloads and adapters
+## Stage 4 — Cluster and scheduling
 
-- [ ] Define versioned workload and capability schemas.
-- [ ] Implement the first workload backend.
-- [ ] Add inspect, start, stop, and logs.
-- [ ] Add a native OS adapter.
-- [ ] Add a container runtime adapter.
-- [ ] Test backend failure and restart behavior.
+- [ ] Cluster membership and desired-state reconciliation.
+- [ ] Capability-driven placement and resource accounting.
+- [ ] Scheduling constraints and affinity rules.
+- [ ] Mixed-OS/architecture interoperability testing.
+- [ ] Node loss, reconnect, and coordinator recovery.
 
-## Stage 4 — Secure distributed nodes
+## Stage 5 — Infrastructure backends
 
-- [ ] Define node identity, enrollment, rotation, and revocation.
-- [ ] Authenticate and encrypt control communication.
-- [ ] Add remote node health and capability inventory.
-- [ ] Define safe disconnected-agent behavior.
-- [ ] Review privileged operation boundaries.
+- [ ] Hypervisor adapter and VM lifecycle.
+- [ ] Bare-metal provisioning, boot, and recovery design.
+- [ ] Edge/embedded profiles.
+- [ ] Storage and networking extension contracts.
+- [ ] Expand OS and architecture matrix based on tested demand.
 
-## Stage 5 — First cluster and heterogeneous scheduling
+## Stage 6 — Operator experience
 
-- [ ] Add cluster membership and desired-state reconciliation.
-- [ ] Implement capability-driven placement.
-- [ ] Add basic scheduling constraints and resource accounting.
-- [ ] Test mixed supported OS and architecture nodes.
-- [ ] Test node loss, reconnect, and coordinator restart.
-
-## Stage 6 — Infrastructure backends
-
-- [ ] Add a hypervisor adapter and VM lifecycle management.
-- [ ] Design bare-metal provisioning and recovery.
-- [ ] Add edge/embedded agent profiles where resources permit.
-- [ ] Define storage and networking extension contracts.
-- [ ] Add additional OS and architecture targets based on tested demand.
-- [ ] Define a separate freestanding/bare-metal runtime profile if justified.
-
-## Stage 7 — Operator experience and ecosystem
-
-- [ ] Stabilize public APIs and adapter compatibility rules.
-- [ ] Improve CLI and diagnostics.
-- [ ] Build a dashboard on the public API.
-- [ ] Publish SDKs and integration guidance.
-- [ ] Develop optional ecosystem adapters.
+- [ ] Stable API, CLI, and adapter compatibility policy.
+- [ ] Dashboard and SDKs.
+- [ ] Reproducible packages and container images for tested targets.
+- [ ] Optional ecosystem integrations.
 
 ## Release discipline
 
-Do not claim universal platform support because the code compiles. Publish a tested support matrix, known limitations, security assumptions, upgrade and recovery guidance, and test results for each supported deployment mode.
+Do not claim universal platform support because the code compiles. Publish a tested support matrix, known limitations, security assumptions, upgrade and recovery guidance, and results for every supported deployment mode.
