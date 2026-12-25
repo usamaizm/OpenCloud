@@ -70,3 +70,14 @@ A checkbox is complete only when code and tests support the claim. Platform supp
 ## Release discipline
 
 Do not claim universal platform support because the code compiles. Publish a tested support matrix, known limitations, security assumptions, upgrade and recovery guidance, and results for every supported deployment mode.
+
+
+## Node-to-node networking
+
+- [x] Blocking IPv4/IPv6 TCP listen, accept, connect, and close primitives.
+- [x] Version-1 fixed-header message framing with a 1 MiB payload ceiling and caller-owned buffers.
+- [x] POSIX two-peer mutual-TLS framed-message integration test.
+- [ ] Cross-platform socket/TLS handle validation and Windows integration test.
+- [ ] Nonblocking I/O, deadlines, cancellation, reconnect, and graceful listener lifecycle.
+- [ ] Protocol message catalogue, version negotiation, and request correlation.
+- [ ] Explicit peer enrollment, authorization, cluster membership, heartbeats, and inventory exchange.
