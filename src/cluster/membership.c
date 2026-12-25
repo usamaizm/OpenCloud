@@ -32,6 +32,35 @@ static int valid_message_type(uint16_t type)
            type == OPENCLOUD_MESSAGE_CLUSTER_LEAVE;
 }
 
+static void inventory_put_u32(unsigned char *out, uint32_t value)
+{
+    out[0] = (unsigned char)(value >> 24);
+    out[1] = (unsigned char)(value >> 16);
+    out[2] = (unsigned char)(value >> 8);
+    out[3] = (unsigned char)value;
+}
+
+static uint32_t inventory_get_u32(const unsigned char *in)
+{
+    return ((uint32_t)in[0] << 24) | ((uint32_t)in[1] << 16) |
+           ((uint32_t)in[2] << 8) | (uint32_t)in[3];
+}
+
+static void inventory_put_u64(unsigned char *out, uint64_t value)
+{
+    unsigned int i;
+    for (i = 0U; i < 8U; ++i)
+        out[i] = (unsigned char)(value >> (56U - (i * 8U)));
+}
+
+static uint64_t inventory_get_u64(const unsigned char *in)
+{
+    uint64_t value = 0U;
+    unsigned int i;
+    for (i = 0U; i < 8U; ++i) value = (value << 8) | (uint64_t)in[i];
+    return value;
+}
+
 
 static int valid_fingerprint(const char *value)
 {
@@ -279,6 +308,98 @@ opencloud_cluster_result opencloud_cluster_event_decode(
     (void)memcpy(event->fingerprint, payload + OPENCLOUD_CLUSTER_NODE_ID_SIZE,
                  OPENCLOUD_CLUSTER_FINGERPRINT_SIZE);
     if (event->node_id[0] == '\0' || event->fingerprint[0] == '\0')
+        return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+    return OPENCLOUD_CLUSTER_OK;
+}
+
+
+opencloud_cluster_result opencloud_cluster_inventory_encode(
+    const opencloud_cluster_inventory *inventory, unsigned char *output,
+    size_t output_size)
+{
+    if (inventory == NULL || output == NULL ||
+        output_size < OPENCLOUD_CLUSTER_INVENTORY_PAYLOAD_SIZE ||
+        memchr(inventory->node_id, '\\0', sizeof(inventory->node_id)) == NULL ||
+        memchr(inventory->fingerprint, '\\0', sizeof(inventory->fingerprint)) == NULL ||
+        memchr(inventory->operating_system, '\\0', sizeof(inventory->operating_system)) == NULL ||
+        memchr(inventory->architecture, '\\0', sizeof(inventory->architecture)) == NULL ||
+        !valid_node_id(inventory->node_id) || !valid_fingerprint(inventory->fingerprint) ||
+        inventory->operating_system[0] == '\\0' || inventory->architecture[0] == '\\0')
+        return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
+    (void)memset(output, 0, OPENCLOUD_CLUSTER_INVENTORY_PAYLOAD_SIZE);
+    (void)memcpy(output, inventory->node_id, strlen(inventory->node_id));
+    (void)memcpy(output + 64U, inventory->fingerprint, strlen(inventory->fingerprint));
+    (void)memcpy(output + 160U, inventory->operating_system, strlen(inventory->operating_system));
+    (void)memcpy(output + 224U, inventory->architecture, strlen(inventory->architecture));
+    inventory_put_u32(output + 288U, inventory->logical_cpu_count);
+    inventory_put_u64(output + 292U, inventory->memory_bytes);
+    return OPENCLOUD_CLUSTER_OK;
+}
+
+opencloud_cluster_result opencloud_cluster_inventory_decode(
+    const unsigned char *payload, size_t payload_length,
+    opencloud_cluster_inventory *inventory)
+{
+    if (payload == NULL || inventory == NULL ||
+        payload_length != OPENCLOUD_CLUSTER_INVENTORY_PAYLOAD_SIZE ||
+        memchr(payload, '\\0', 64U) == NULL ||
+        memchr(payload + 64U, '\\0', 96U) == NULL ||
+        memchr(payload + 160U, '\\0', 64U) == NULL ||
+        memchr(payload + 224U, '\\0', 64U) == NULL)
+        return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+    (void)memset(inventory, 0, sizeof(*inventory));
+    (void)memcpy(inventory->node_id, payload, 64U);
+    (void)memcpy(inventory->fingerprint, payload + 64U, 96U);
+    (void)memcpy(inventory->operating_system, payload + 160U, 64U);
+    (void)memcpy(inventory->architecture, payload + 224U, 64U);
+    inventory->logical_cpu_count = inventory_get_u32(payload + 288U);
+    inventory->memory_bytes = inventory_get_u64(payload + 292U);
+    if (!valid_node_id(inventory->node_id) || !valid_fingerprint(inventory->fingerprint) ||
+        inventory->operating_system[0] == '\\0' || inventory->architecture[0] == '\\0')
+        return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+    return OPENCLOUD_CLUSTER_OK;
+}
+
+opencloud_cluster_result opencloud_cluster_inventory_apply(
+    opencloud_cluster *cluster, const opencloud_cluster_inventory *inventory,
+    const char *authenticated_peer_fingerprint)
+{
+    size_t i;
+    opencloud_cluster_peer *peer = NULL;
+    if (cluster == NULL || inventory == NULL || authenticated_peer_fingerprint == NULL ||
+        memchr(authenticated_peer_fingerprint, '\\0', OPENCLOUD_CLUSTER_FINGERPRINT_SIZE) == NULL)
+        return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
+    for (i = 0U; i < cluster->peer_count; ++i) {
+        if (strcmp(cluster->peers[i].node_id, inventory->node_id) == 0) {
+            peer = &cluster->peers[i];
+            break;
+        }
+    }
+    if (peer == NULL) return OPENCLOUD_CLUSTER_ERROR_NOT_APPROVED;
+    if (strcmp(peer->fingerprint, inventory->fingerprint) != 0 ||
+        strcmp(inventory->fingerprint, authenticated_peer_fingerprint) != 0)
+        return OPENCLOUD_CLUSTER_ERROR_IDENTITY_MISMATCH;
+    if (peer->state != OPENCLOUD_CLUSTER_PEER_ONLINE)
+        return OPENCLOUD_CLUSTER_ERROR_NOT_MEMBER;
+    (void)memcpy(peer->operating_system, inventory->operating_system,
+                 sizeof(peer->operating_system));
+    (void)memcpy(peer->architecture, inventory->architecture,
+                 sizeof(peer->architecture));
+    peer->logical_cpu_count = inventory->logical_cpu_count;
+    peer->memory_bytes = inventory->memory_bytes;
+    return OPENCLOUD_CLUSTER_OK;
+}
+
+opencloud_cluster_result opencloud_cluster_inventory_send(
+    opencloud_tls_channel *channel, const opencloud_cluster_inventory *inventory)
+{
+    unsigned char payload[OPENCLOUD_CLUSTER_INVENTORY_PAYLOAD_SIZE];
+    if (channel == NULL ||
+        opencloud_cluster_inventory_encode(inventory, payload, sizeof(payload)) !=
+            OPENCLOUD_CLUSTER_OK)
+        return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
+    if (opencloud_protocol_send(channel, OPENCLOUD_MESSAGE_CLUSTER_INVENTORY,
+            payload, (uint32_t)sizeof(payload)) != OPENCLOUD_TRANSPORT_OK)
         return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
     return OPENCLOUD_CLUSTER_OK;
 }
