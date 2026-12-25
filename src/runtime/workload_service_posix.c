@@ -11,7 +11,6 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
-#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <time.h>
@@ -350,6 +349,7 @@ int opencloud_workload_supervisor_run(
     struct sockaddr_un address;
     int listener;
     int lock_fd = -1;
+    struct flock state_lock;
     char lock_path[4096];
     int dirty = 0;
     if (socket_path == NULL || state_path == NULL || should_continue == NULL ||
@@ -363,7 +363,11 @@ int opencloud_workload_supervisor_run(
                    | O_NOFOLLOW
 #endif
                    , S_IRUSR | S_IWUSR);
-    if (lock_fd < 0 || set_cloexec(lock_fd) != 0 || flock(lock_fd, LOCK_EX | LOCK_NB) != 0) {
+    (void)memset(&state_lock, 0, sizeof(state_lock));
+    state_lock.l_type = F_WRLCK;
+    state_lock.l_whence = SEEK_SET;
+    if (lock_fd < 0 || set_cloexec(lock_fd) != 0 ||
+        fcntl(lock_fd, F_SETLK, &state_lock) != 0) {
         if (lock_fd >= 0) close(lock_fd);
         return 1;
     }
