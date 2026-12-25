@@ -14,7 +14,6 @@
 #include <sys/stat.h>
 #define oc_open _open
 #define oc_close _close
-#define oc_write _write
 #define OC_OPEN_FLAGS (_O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY)
 #define OC_PRIVATE_MODE (_S_IREAD | _S_IWRITE)
 #define OC_PUBLIC_MODE (_S_IREAD | _S_IWRITE)
@@ -24,7 +23,6 @@
 #include <sys/stat.h>
 #define oc_open open
 #define oc_close close
-#define oc_write write
 #define OC_OPEN_FLAGS (O_WRONLY | O_CREAT | O_EXCL)
 #define OC_PRIVATE_MODE 0600
 #define OC_PUBLIC_MODE 0644
@@ -43,7 +41,9 @@ static int make_path(char *output, size_t size, const char *directory,
 static int write_pem_file(const char *path, int mode, int (*writer)(BIO *, void *),
                           void *object)
 {
-    int fd = oc_open(path, OC_OPEN_FLAGS, mode);
+    int fd;
+    errno = 0;
+    fd = oc_open(path, OC_OPEN_FLAGS, mode);
     BIO *bio;
     int ok;
     if (fd < 0) return 0;
@@ -106,6 +106,7 @@ opencloud_identity_result opencloud_identity_create(
     char key_path[1024];
     char cert_path[1024];
     opencloud_identity_result result = OPENCLOUD_IDENTITY_ERROR_CRYPTO;
+    size_t id_index;
 
     if (directory == NULL || directory[0] == '\0' ||
         node_id == NULL || node_id[0] == '\0' || strlen(node_id) > 63U) {
@@ -114,6 +115,14 @@ opencloud_identity_result opencloud_identity_create(
     if (!make_path(key_path, sizeof(key_path), directory, "node-key.pem") ||
         !make_path(cert_path, sizeof(cert_path), directory, "node-cert.pem")) {
         return OPENCLOUD_IDENTITY_ERROR_ARGUMENT;
+    }
+
+    for (id_index = 0U; node_id[id_index] != '\0'; ++id_index) {
+        const unsigned char ch = (unsigned char)node_id[id_index];
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+              (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' || ch == '.')) {
+            return OPENCLOUD_IDENTITY_ERROR_ARGUMENT;
+        }
     }
 
     key_context = EVP_PKEY_CTX_new_id(EVP_PKEY_ED25519, NULL);
