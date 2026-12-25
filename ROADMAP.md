@@ -87,4 +87,5 @@ Do not claim universal platform support because the code compiles. Publish a tes
 - [x] Blocking coordinator listener and agent JOIN/HEARTBEAT/LEAVE dispatcher for one configured peer.
 - [ ] Multi-peer TLS trust bundle and concurrent connection handling.
 - [ ] Durable enrollment automation, authorization roles, and network service hardening.
-- [ ] Remote inventory exchange and persistent resource snapshots.
+- [x] Authenticated one-time node inventory report (OS, architecture, CPU count, physical memory) retained in coordinator memory.
+- [ ] Persistent resource snapshots and periodic inventory refresh.
