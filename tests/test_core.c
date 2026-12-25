@@ -1,8 +1,19 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#if defined(_WIN32)
+#include <direct.h>
+#define oc_mkdir(path, mode) _mkdir(path)
+#define oc_rmdir _rmdir
+#else
+#include <sys/stat.h>
+#include <unistd.h>
+#define oc_mkdir mkdir
+#define oc_rmdir rmdir
+#endif
 
 #include "opencloud/config.h"
+#include "opencloud/identity.h"
 #include "opencloud/node.h"
 #include "opencloud/platform.h"
 #include "opencloud/version.h"
@@ -68,6 +79,20 @@ static void test_invalid_config(void)
     assert(opencloud_node_init(NULL, &config) == OPENCLOUD_NODE_ERROR_INVALID_ARGUMENT);
 }
 
+static void test_identity_provisioning(void)
+{
+    const char *directory = "opencloud-identity-test";
+    char fingerprint[OPENCLOUD_IDENTITY_FINGERPRINT_MAX];
+    (void)oc_rmdir(directory);
+    assert(oc_mkdir(directory, 0700) == 0);
+    assert(opencloud_identity_create(directory, "test-node") == OPENCLOUD_IDENTITY_OK);
+    assert(opencloud_identity_fingerprint(directory, fingerprint, sizeof(fingerprint)) == OPENCLOUD_IDENTITY_OK);
+    assert(strlen(fingerprint) == 95U);
+    assert(remove("opencloud-identity-test/node-key.pem") == 0);
+    assert(remove("opencloud-identity-test/node-cert.pem") == 0);
+    assert(oc_rmdir(directory) == 0);
+}
+
 int main(void)
 {
     test_version();
@@ -75,6 +100,7 @@ int main(void)
     test_node_lifecycle();
     test_config_round_trip();
     test_invalid_config();
+    test_identity_provisioning();
     (void)puts("OpenCloud core tests passed.");
     return 0;
 }
