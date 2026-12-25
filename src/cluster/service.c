@@ -249,8 +249,10 @@ int opencloud_cluster_serve(
     opencloud_socket listener = OPENCLOUD_INVALID_SOCKET;
     int result = 1;
     size_t i;
-    if (identity_directory == NULL || trust_path == NULL ||
-        trusted_peer_bundle == NULL || inventory_snapshot_path == NULL ||
+    if (identity_directory == NULL || identity_directory[0] == '\0' ||
+        trust_path == NULL || trust_path[0] == '\0' ||
+        trusted_peer_bundle == NULL || trusted_peer_bundle[0] == '\0' ||
+        inventory_snapshot_path == NULL || inventory_snapshot_path[0] == '\0' ||
         strcmp(trust_path, inventory_snapshot_path) == 0 ||
         should_continue == NULL || heartbeat_timeout_seconds == 0U ||
         heartbeat_timeout_seconds > 86400U)
