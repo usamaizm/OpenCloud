@@ -17,7 +17,7 @@ opencloud workload supervisor --socket /tmp/opencloud-workloads.sock --state ./w
 Use another terminal to submit and manage workloads:
 
 ```sh
-opencloud workload submit --socket /tmp/opencloud-workloads.sock --id hello --exec /usr/bin/printf --arg 'hello from OpenCloud\\n'
+opencloud workload submit --socket /tmp/opencloud-workloads.sock --id hello --exec /usr/bin/printf --arg 'hello from OpenCloud\n'
 opencloud workload start --socket /tmp/opencloud-workloads.sock hello
 opencloud workload inspect --socket /tmp/opencloud-workloads.sock hello
 opencloud workload logs --socket /tmp/opencloud-workloads.sock hello
