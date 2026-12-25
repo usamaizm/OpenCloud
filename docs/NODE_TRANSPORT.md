@@ -50,12 +50,12 @@ On POSIX systems, CTest runs `opencloud_transport_tests`, which creates two inde
 
 ## Remaining limitations
 
-- No CLI cluster server/client commands or long-running listener service.
+- The coordinator is a blocking listener with one worker thread per approved peer (maximum 64); it is not an asynchronous event loop.
 - No protocol message catalogue, version negotiation, request correlation, or application authorization.
 - No automatic enrollment, certificate rotation, revocation, or trust-store management.
-- No nonblocking I/O, deadlines, rate limiting, backpressure, reconnect strategy, or audit logging.
-- No running network dispatcher or remote heartbeat service; the membership state machine and message encoders are library primitives only.
-- No remote inventory persistence or workload control messages.
+- No nonblocking I/O, outbound connect deadlines, rate limiting, backpressure, or audit logging. The agent has bounded reconnect/backoff.
+- No replay protection, role-based authorization, or production-grade service manager integration.
+- Inventory snapshots persist locally; no workload control messages are implemented.
 - A TLS-authenticated peer is not automatically authorized to perform administrative actions.
 
 Do not expose remote management until enrollment, authorization, message semantics, rate limits, audit logging, and lifecycle behavior are implemented and reviewed.
@@ -69,7 +69,7 @@ A coordinator must approve a node ID and its fingerprint locally before JOIN is 
 
 JOIN marks the approved peer ONLINE. HEARTBEAT refreshes its last-seen monotonic timestamp and can revive a STALE peer. LEAVE marks it OFFLINE. The caller periodically invokes `opencloud_cluster_expire()` with a monotonic clock value and heartbeat lease; peers beyond the lease become STALE. Use a monotonic clock, not wall-clock time.
 
-The live membership and inventory state is an in-memory fixed-capacity table (64 peers); it is not persisted, replicated, or protected by internal locks. Approved node IDs and certificate fingerprints can be persisted separately through the strict trust-registry file API. The service currently loads that trust file at startup and handles one configured peer per process. The application must serialize access, derive the authenticated fingerprint from the TLS connection configuration, and schedule expiration. The message helpers do not themselves run a network service or dispatch messages. There is no quorum, leader election, coordinator failover, or replay protection yet.
+The live membership table is an in-memory fixed-capacity registry (64 peers), protected by the coordinator's service mutex but not replicated. Approved node IDs and certificate fingerprints persist separately through the strict trust-registry file API. The multi-peer service loads that registry and dispatches concurrent authenticated connections. Inventory fields are persisted separately; ONLINE/STALE state is not restored across restarts. There is no quorum, leader election, coordinator failover, or replay protection yet.
 
 
 ## Coordinator operation
@@ -80,7 +80,7 @@ The earlier single-peer command has been replaced by the multi-peer service docu
 
 The coordinator now serves multiple approved workers in one process. Build a PEM trust bundle containing the public certificate for every approved worker (one PEM certificate per node). The trust registry and certificate bundle must describe the same identities:
 
-\`\`\`sh
+```sh
 cat ./worker-a/node-cert.pem ./worker-b/node-cert.pem > ./peer-bundle.pem
 chmod 600 ./peer-bundle.pem
 
@@ -88,13 +88,13 @@ opencloud cluster approve --trust ./cluster-trust.db --id worker-a --fingerprint
 opencloud cluster approve --trust ./cluster-trust.db --id worker-b --fingerprint '<worker-b SHA-256 fingerprint>'
 
 opencloud cluster serve --trust ./cluster-trust.db --trust-bundle ./peer-bundle.pem --inventory ./inventory.db --identity-dir ./coordinator-identity --bind 127.0.0.1 --port 7443 --timeout 90
-\`\`\`
+```
 
 Each worker uses the same coordinator certificate/fingerprint and its own node identity:
 
-\`\`\`sh
+```sh
 opencloud cluster join --identity-dir ./worker-a --id worker-a --host 127.0.0.1 --port 7443 --coordinator-cert ./coordinator-identity/node-cert.pem --coordinator-fingerprint '<coordinator fingerprint>' --interval 15
-\`\`\`
+```
 
 Repeat the join command for each approved worker. The coordinator authenticates the TLS client against the PEM bundle, obtains the certificate fingerprint from the completed handshake, and maps that fingerprint to the locally approved node ID. The message's node ID and fingerprint must still match this authenticated identity. Each node may have one active session; up to 64 peers are handled concurrently by a bounded thread-per-peer dispatcher. The coordinator expires leases from its accept loop, so idle peer threads do not own membership timing.
 
