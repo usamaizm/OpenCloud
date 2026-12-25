@@ -104,7 +104,7 @@ int main(void)
     assert(pthread_join(thread, NULL) == 0);
     assert(service.result == 0);
 
-    atomic_init(&service.running, 1);
+    atomic_store(&service.running, 1);
     assert(pthread_create(&thread, NULL, service_thread, &service) == 0);
     connected = 0;
     for (attempt = 0U; attempt < 100U; ++attempt) {
