@@ -79,6 +79,8 @@ opencloud_cluster_result opencloud_cluster_apply(
     opencloud_cluster_peer *peer = NULL;
     if (cluster == NULL || event == NULL || authenticated_peer_fingerprint == NULL ||
         !valid_message_type(event->message_type) ||
+        memchr(event->node_id, '\0', sizeof(event->node_id)) == NULL ||
+        memchr(event->fingerprint, '\0', sizeof(event->fingerprint)) == NULL ||
         event->node_id[0] == '\0' || event->fingerprint[0] == '\0')
         return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
     for (i = 0U; i < cluster->peer_count; ++i) {
