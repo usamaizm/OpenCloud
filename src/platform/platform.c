@@ -1,5 +1,16 @@
 #include "opencloud/platform.h"
 
+#include <stdint.h>
+
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#elif defined(__unix__) || defined(__APPLE__)
+#include <unistd.h>
+#endif
+
 #if defined(_WIN32)
 #define OC_OS_NAME "Windows"
 #elif defined(__APPLE__) && defined(__MACH__)
@@ -52,12 +63,30 @@
 #define OC_COMPILER_NAME "Unknown C compiler"
 #endif
 
+static uint32_t detect_logical_cpu_count(void)
+{
+#if defined(_WIN32)
+    SYSTEM_INFO system_info;
+    GetSystemInfo(&system_info);
+    return (uint32_t)system_info.dwNumberOfProcessors;
+#elif defined(_SC_NPROCESSORS_ONLN)
+    const long count = sysconf(_SC_NPROCESSORS_ONLN);
+    if (count > 0L && (uint64_t)count <= (uint64_t)UINT32_MAX) {
+        return (uint32_t)count;
+    }
+    return 0U;
+#else
+    return 0U;
+#endif
+}
+
 opencloud_platform_info opencloud_get_platform_info(void)
 {
     const opencloud_platform_info info = {
         OC_OS_NAME,
         OC_ARCH_NAME,
-        OC_COMPILER_NAME
+        OC_COMPILER_NAME,
+        detect_logical_cpu_count()
     };
     return info;
 }
