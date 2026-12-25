@@ -354,11 +354,11 @@ static int run_workload_command(int argc, char **argv)
                 (void)strcpy(request.spec.arguments[request.spec.argument_count++], value);
             } else if (strcmp(argv[i - 1], "--cpu") == 0) {
                 char *end = NULL; unsigned long n = strtoul(value, &end, 10);
-                if (end == value || *end != '\\0' || n > UINT32_MAX) return 2;
+                if (end == value || *end != '\0' || n > UINT32_MAX) return 2;
                 request.spec.cpu_time_limit_seconds = (uint32_t)n;
             } else if (strcmp(argv[i - 1], "--memory") == 0) {
                 char *end = NULL; unsigned long long n = strtoull(value, &end, 10);
-                if (end == value || *end != '\\0') return 2;
+                if (end == value || *end != '\0') return 2;
                 request.spec.memory_limit_bytes = (uint64_t)n;
             }
         }
