@@ -230,13 +230,15 @@ static int run_cluster_serve(int argc, char **argv)
     const char *trust = option_value(argc, argv, "--trust");
     const char *identity = option_value(argc, argv, "--identity-dir");
     const char *bundle = option_value(argc, argv, "--trust-bundle");
+    const char *inventory = option_value(argc, argv, "--inventory");
     const char *port = option_value(argc, argv, "--port");
     const char *bind_option = option_value(argc, argv, "--bind");
     const char *bind_host = bind_option != NULL ? bind_option : "127.0.0.1";
     const char *timeout_text = option_value(argc, argv, "--timeout");
     unsigned long timeout = 90UL;
     char *end = NULL;
-    if (trust == NULL || identity == NULL || bundle == NULL || port == NULL) return 2;
+    if (trust == NULL || identity == NULL || bundle == NULL ||
+        inventory == NULL || port == NULL) return 2;
     if (timeout_text != NULL) {
         timeout = strtoul(timeout_text, &end, 10);
         if (end == timeout_text || *end != '\0' || timeout == 0UL || timeout > 86400UL)
@@ -248,7 +250,7 @@ static int run_cluster_serve(int argc, char **argv)
     (void)signal(SIGTERM, handle_signal);
 #endif
     return opencloud_cluster_serve(bind_host, port, identity, trust, bundle,
-        (uint64_t)timeout, should_continue, NULL);
+        inventory, (uint64_t)timeout, should_continue, NULL);
 }
 
 static int run_cluster_join(int argc, char **argv)
