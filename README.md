@@ -4,7 +4,7 @@
 
 OpenCloud aims to make cloud infrastructure as approachable as running a local application: deploy it on one machine, then connect more machines and execution environments into a coordinated platform.
 
-> **Project status:** Early implementation / foundation stage. The repository contains a C17 local node core, file-based non-secret configuration, host resource discovery, a foreground local heartbeat loop, and Ed25519 node identity provisioning. It is not yet a remote cluster agent or production daemon. Mutual-TLS node transport, remote enrollment, workload orchestration, hypervisor integration, and bare-metal boot support are not implemented. OpenCloud is not production-ready.
+> **Project status:** Early implementation / foundation stage. The repository contains a C17 local node core, file-based non-secret configuration, host resource discovery, a foreground local heartbeat loop, and Ed25519 node identity provisioning. It is not yet a remote cluster agent or production daemon. A TLS 1.3 mutual-authentication channel primitive is implemented over caller-provided TCP sockets. Automatic peer enrollment, listener/client socket management, the cluster protocol, workload orchestration, hypervisor integration, and bare-metal boot support are not implemented. OpenCloud is not production-ready.
 
 ## Vision
 
@@ -14,7 +14,7 @@ OpenCloud is intended to run directly on bare-metal hardware, as a native OS ser
 
 ## Implementation
 
-The initial implementation uses **C17**, **CMake**, **CTest**, and **OpenSSL 1.1.1+** for cryptographic identity operations. GCC, Clang, and MSVC are CI targets. Hosted execution is the first profile; freestanding bare-metal requires separate startup, memory, driver, and recovery work.
+The initial implementation uses **C17**, **CMake**, **CTest**, and **OpenSSL 1.1.1+** for Ed25519 identities and TLS 1.3 transport. GCC, Clang, and MSVC are CI targets. Hosted execution is the first profile; freestanding bare-metal requires separate startup, memory, driver, and recovery work.
 
 ### Local node and agent
 
@@ -30,7 +30,7 @@ The initial implementation uses **C17**, **CMake**, **CTest**, and **OpenSSL 1.1
 - Display a SHA-256 certificate fingerprint for out-of-band verification.
 - Refuse to overwrite an existing private key.
 
-The private key is unencrypted PEM. On POSIX it is created with mode 0600; on Windows, secure the identity directory with a restrictive NTFS ACL yourself. The identity directory must be protected before provisioning. The current code does not yet establish network connections, enroll peers, or authorize remote operations. A self-signed certificate is not trusted until its fingerprint/certificate is independently pinned.
+The private key is unencrypted PEM. On POSIX it is created with mode 0600; on Windows, secure the identity directory with a restrictive NTFS ACL yourself. The identity directory must be protected before provisioning. The TLS channel authenticates both certificates and checks an independently provisioned SHA-256 fingerprint. It wraps an already-connected socket; OpenCloud does not yet create listeners/connections, enroll peers, or authorize remote operations. A self-signed certificate is not trusted until its fingerprint/certificate is independently pinned.
 
 ## Build
 
@@ -77,11 +77,11 @@ Share only `node-cert.pem` and its independently verified fingerprint. Never sha
 
 The design separates the portable core, platform discovery, node agent, control plane, and workload adapters. The current agent heartbeat is local console output; it is not network communication.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md), [DEPLOYMENT_MODEL.md](DEPLOYMENT_MODEL.md), [docs/NODE_CORE.md](docs/NODE_CORE.md), [docs/AGENT.md](docs/AGENT.md), and [docs/SECURE_IDENTITY.md](docs/SECURE_IDENTITY.md).
+See [ARCHITECTURE.md](ARCHITECTURE.md), [DEPLOYMENT_MODEL.md](DEPLOYMENT_MODEL.md), [docs/NODE_CORE.md](docs/NODE_CORE.md), [docs/AGENT.md](docs/AGENT.md), [docs/SECURE_IDENTITY.md](docs/SECURE_IDENTITY.md), and [docs/NODE_TRANSPORT.md](docs/NODE_TRANSPORT.md).
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md). In particular, mutual-TLS peer communication, explicit trust enrollment, rotation/revocation, and remote heartbeat reporting remain unfinished.
+See [ROADMAP.md](ROADMAP.md). In particular, automatic trust enrollment, socket management, protocol framing, authorization, rotation/revocation, and remote heartbeat reporting remain unfinished.
 
 ## Ecosystem
 
