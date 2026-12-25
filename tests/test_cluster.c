@@ -96,6 +96,23 @@ int main(void)
 
     (void)strcpy(cluster.peers[0].fingerprint,
         "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F");
+    (void)remove("opencloud-cluster-snapshot.db.tmp");
+    (void)remove("opencloud-cluster-snapshot.db");
+    assert(opencloud_cluster_snapshot_save("opencloud-cluster-snapshot.db", &cluster) ==
+        OPENCLOUD_CLUSTER_OK);
+    {
+        opencloud_cluster snapshot;
+        opencloud_cluster_init(&snapshot);
+        assert(opencloud_cluster_approve_peer(&snapshot, "node-b",
+            "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F") ==
+            OPENCLOUD_CLUSTER_OK);
+        assert(opencloud_cluster_snapshot_load("opencloud-cluster-snapshot.db", &snapshot) ==
+            OPENCLOUD_CLUSTER_OK);
+        assert(snapshot.peers[0].logical_cpu_count == 8U);
+        assert(snapshot.peers[0].memory_bytes == 17179869184ULL);
+        assert(strcmp(snapshot.peers[0].operating_system, "Linux") == 0);
+    }
+    (void)remove("opencloud-cluster-snapshot.db");
     (void)remove("opencloud-trust-test.db.tmp");
     (void)remove("opencloud-trust-test.db");
     assert(opencloud_cluster_trust_save("opencloud-trust-test.db", &cluster) == OPENCLOUD_CLUSTER_OK);
