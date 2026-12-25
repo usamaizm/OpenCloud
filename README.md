@@ -103,4 +103,4 @@ The library defines approved-peer JOIN, HEARTBEAT, and LEAVE messages plus lease
 
 ### Running a first two-node cluster (development)
 
-OpenCloud includes an initial blocking coordinator/agent service. The coordinator persists an operator-approved peer registry and pins one remote certificate per process; the worker authenticates the coordinator, sends JOIN and periodic HEARTBEAT messages, and sends LEAVE on clean shutdown. See [Node Transport](docs/NODE_TRANSPORT.md). This is a development slice, not a production multi-peer control plane.
+OpenCloud includes an initial blocking coordinator/agent service. The coordinator persists an operator-approved peer registry and pins one remote certificate per process; the worker authenticates the coordinator, sends JOIN, a host inventory report, periodic HEARTBEAT messages, and LEAVE on clean shutdown. See [Node Transport](docs/NODE_TRANSPORT.md). This is a development slice, not a production multi-peer control plane.
