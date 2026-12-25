@@ -33,6 +33,11 @@ int main(void)
     } while (running);
     assert(exit_code == 0);
     assert(process.active == 0);
+    {
+        char output[8];
+        size_t received = 0U;
+        assert(opencloud_workload_read_output(&process, output, sizeof(output), &received) == OPENCLOUD_WORKLOAD_OK);
+    }
 
     (void)snprintf(spec.executable, sizeof(spec.executable), "/usr/bin/sleep");
     spec.argument_count = 1U;
@@ -40,6 +45,11 @@ int main(void)
     assert(opencloud_workload_start(&spec, &process) == OPENCLOUD_WORKLOAD_OK);
     assert(opencloud_workload_stop(&process) == OPENCLOUD_WORKLOAD_OK);
     assert(process.active == 0);
+    {
+        char output[8];
+        size_t received = 0U;
+        assert(opencloud_workload_read_output(&process, output, sizeof(output), &received) == OPENCLOUD_WORKLOAD_OK);
+    }
     (void)puts("OpenCloud workload tests passed.");
     return 0;
 }
