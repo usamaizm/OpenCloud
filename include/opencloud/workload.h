@@ -41,6 +41,7 @@ typedef struct opencloud_workload_spec {
 typedef struct opencloud_workload_process {
     int64_t native_id;
     int active;
+    int64_t output_handle;
 } opencloud_workload_process;
 
 void opencloud_workload_spec_init(opencloud_workload_spec *spec);
@@ -52,6 +53,7 @@ opencloud_workload_result opencloud_workload_poll(
     opencloud_workload_process *process, int *running, int *exit_code);
 /* Sends a graceful termination request, then force-kills after a bounded grace period. */
 opencloud_workload_result opencloud_workload_stop(opencloud_workload_process *process);
+opencloud_workload_result opencloud_workload_read_output(opencloud_workload_process *process, void *buffer, size_t capacity, size_t *received);
 const char *opencloud_workload_result_name(opencloud_workload_result result);
 
 #ifdef __cplusplus
