@@ -55,19 +55,19 @@ int opencloud_cluster_serve_peer(
         should_continue == NULL || heartbeat_timeout_seconds == 0U)
         return 2;
     if (opencloud_cluster_trust_load(trust_path, &registry) != OPENCLOUD_CLUSTER_OK) {
-        (void)fprintf(stderr, "Cannot load cluster trust registry. Approve peers first.\\n");
+        (void)fprintf(stderr, "Cannot load cluster trust registry. Approve peers first.\n");
         return 1;
     }
     approved = opencloud_cluster_find(&registry, peer_id);
     if (approved == NULL || strcmp(approved->fingerprint, peer_fingerprint) != 0) {
-        (void)fprintf(stderr, "Configured peer is not approved with this fingerprint.\\n");
+        (void)fprintf(stderr, "Configured peer is not approved with this fingerprint.\n");
         return 1;
     }
     if (opencloud_tcp_listen(bind_host, service, 16, &listener) != OPENCLOUD_TCP_OK) {
-        (void)fprintf(stderr, "Unable to bind cluster listener.\\n");
+        (void)fprintf(stderr, "Unable to bind cluster listener.\n");
         return 1;
     }
-    (void)printf("Cluster coordinator listening for approved peer '%s' on %s.\\n",
+    (void)printf("Cluster coordinator listening for approved peer '%s' on %s.\n",
                  peer_id, service);
     while (should_continue(context) != 0) {
         opencloud_socket accepted = OPENCLOUD_INVALID_SOCKET;
@@ -91,7 +91,7 @@ int opencloud_cluster_serve_peer(
                 if (opencloud_cluster_apply(&registry, &event, peer_fingerprint,
                         monotonic_seconds()) != OPENCLOUD_CLUSTER_OK)
                     break;
-                (void)printf("cluster peer=%s event=%u state=%d\\n",
+                (void)printf("cluster peer=%s event=%u state=%d\n",
                     event.node_id, (unsigned int)event.message_type,
                     (int)opencloud_cluster_find(&registry, peer_id)->state);
                 (void)fflush(stdout);
@@ -123,23 +123,23 @@ int opencloud_cluster_agent_run(
         return 2;
     if (opencloud_identity_fingerprint(identity_directory, own_fingerprint,
             sizeof(own_fingerprint)) != OPENCLOUD_IDENTITY_OK) {
-        (void)fprintf(stderr, "Unable to load local node identity.\\n");
+        (void)fprintf(stderr, "Unable to load local node identity.\n");
         return 1;
     }
     if (opencloud_tcp_connect(host, service, &socket_handle) != OPENCLOUD_TCP_OK) {
-        (void)fprintf(stderr, "Unable to connect to cluster coordinator.\\n");
+        (void)fprintf(stderr, "Unable to connect to cluster coordinator.\n");
         return 1;
     }
     if (opencloud_tls_channel_connect(&channel, (intptr_t)socket_handle,
             identity_directory, coordinator_certificate, coordinator_fingerprint) !=
             OPENCLOUD_TRANSPORT_OK) {
-        (void)fprintf(stderr, "Coordinator TLS authentication failed.\\n");
+        (void)fprintf(stderr, "Coordinator TLS authentication failed.\n");
         goto cleanup;
     }
     if (opencloud_cluster_send(&channel, OPENCLOUD_MESSAGE_CLUSTER_JOIN,
             node_id, own_fingerprint) != OPENCLOUD_CLUSTER_OK)
         goto cleanup;
-    (void)printf("Joined cluster as '%s'.\\n", node_id);
+    (void)printf("Joined cluster as '%s'.\n", node_id);
     while (should_continue(context) != 0) {
         sleep_seconds(heartbeat_interval_seconds);
         if (should_continue(context) == 0) break;
