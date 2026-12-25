@@ -81,7 +81,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md), [DEPLOYMENT_MODEL.md](DEPLOYMENT_MODEL.m
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md). In particular, durable trust enrollment, network message dispatch, authorization, rotation/revocation, and a running remote heartbeat service remain unfinished.
+See [ROADMAP.md](ROADMAP.md). In particular, automated enrollment, multi-peer concurrent dispatch, role-based authorization, rotation/revocation, persistent inventory, and production-grade service lifecycle remain unfinished.
 
 ## Ecosystem
 
@@ -98,7 +98,7 @@ Apache License 2.0. See [LICENSE](LICENSE).
 
 ### Initial cluster membership core
 
-The library defines approved-peer JOIN, HEARTBEAT, and LEAVE messages plus lease-based stale detection. Applying messages requires the TLS-authenticated peer fingerprint, not merely a fingerprint claimed in the payload. Membership is an in-memory state machine, not yet a persistent or running cluster service. See [Node Transport](docs/NODE_TRANSPORT.md).
+The library defines approved-peer JOIN, HEARTBEAT, LEAVE, and INVENTORY messages plus lease-based stale detection. Applying messages requires the TLS-authenticated peer fingerprint, not merely a fingerprint claimed in the payload. Approved identities persist in a local trust file; live membership and inventory state remain in memory. See [Node Transport](docs/NODE_TRANSPORT.md).
 
 
 ### Running a first two-node cluster (development)
