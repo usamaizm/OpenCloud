@@ -182,11 +182,37 @@ static int load_state(const char *path, opencloud_workload_manager *manager)
     return 0;
 }
 
+static int validate_parent_directory(const char *path)
+{
+    char parent[4096];
+    char *slash;
+    struct stat st;
+    size_t length;
+    if (path == NULL) return -1;
+    length = strlen(path);
+    if (length == 0U || length >= sizeof(parent)) return -1;
+    (void)memcpy(parent, path, length + 1U);
+    slash = strrchr(parent, '/');
+    if (slash == NULL) {
+        (void)strcpy(parent, ".");
+    } else if (slash == parent) {
+        slash[1] = '\0';
+    } else {
+        *slash = '\0';
+    }
+    if (stat(parent, &st) != 0 || !S_ISDIR(st.st_mode)) return -1;
+    if ((st.st_mode & (S_IWGRP | S_IWOTH)) != 0 &&
+        (st.st_mode & S_ISVTX) == 0) return -1;
+    return 0;
+}
+
 static int make_listener(const char *path)
 {
     struct sockaddr_un address;
     int fd;
-    if (path == NULL || strlen(path) == 0U || strlen(path) >= sizeof(address.sun_path))
+    struct stat socket_stat;
+    if (path == NULL || strlen(path) == 0U || strlen(path) >= sizeof(address.sun_path) ||
+        validate_parent_directory(path) != 0)
         return -1;
     fd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (fd < 0) return -1;
@@ -199,7 +225,10 @@ static int make_listener(const char *path)
         close(fd);
         return -1;
     }
-    if (chmod(path, S_IRUSR | S_IWUSR) != 0 || listen(fd, 16) != 0) {
+    if (chmod(path, S_IRUSR | S_IWUSR) != 0 || listen(fd, 16) != 0 ||
+        lstat(path, &socket_stat) != 0 || !S_ISSOCK(socket_stat.st_mode) ||
+        socket_stat.st_uid != geteuid() ||
+        (socket_stat.st_mode & (S_IRWXG | S_IRWXO)) != 0) {
         close(fd);
         (void)unlink(path);
         return -1;
@@ -285,7 +314,9 @@ int opencloud_workload_supervisor_run(
     if (socket_path == NULL || state_path == NULL || should_continue == NULL ||
         strlen(socket_path) >= sizeof(address.sun_path)) return 2;
     if (snprintf(lock_path, sizeof(lock_path), "%s.lock", state_path) < 0 ||
-        strlen(state_path) + 5U >= sizeof(lock_path)) return 2;
+        strlen(state_path) + 5U >= sizeof(lock_path) ||
+        validate_parent_directory(state_path) != 0 ||
+        validate_parent_directory(socket_path) != 0) return 2;
     lock_fd = open(lock_path, O_RDWR | O_CREAT
 #ifdef O_NOFOLLOW
                    | O_NOFOLLOW
@@ -373,8 +404,12 @@ int opencloud_workload_client_call(
     struct sockaddr_un address;
     int fd;
     int result = -1;
+    struct stat socket_stat;
     if (socket_path == NULL || request == NULL || response == NULL ||
-        strlen(socket_path) >= sizeof(address.sun_path)) return -1;
+        strlen(socket_path) >= sizeof(address.sun_path) ||
+        lstat(socket_path, &socket_stat) != 0 || !S_ISSOCK(socket_stat.st_mode) ||
+        socket_stat.st_uid != geteuid() ||
+        (socket_stat.st_mode & (S_IRWXG | S_IRWXO)) != 0) return -1;
     fd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (fd < 0) return -1;
     if (set_cloexec(fd) != 0) { close(fd); return -1; }
