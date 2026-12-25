@@ -70,3 +70,27 @@ A coordinator must approve a node ID and its fingerprint locally before JOIN is 
 JOIN marks the approved peer ONLINE. HEARTBEAT refreshes its last-seen monotonic timestamp and can revive a STALE peer. LEAVE marks it OFFLINE. The caller periodically invokes `opencloud_cluster_expire()` with a monotonic clock value and heartbeat lease; peers beyond the lease become STALE. Use a monotonic clock, not wall-clock time.
 
 The current registry is an in-memory fixed-capacity table (64 peers). It is not persisted, replicated, or protected by internal locks. The application must serialize access, persist/reload approved identities securely, derive the authenticated fingerprint from the TLS connection configuration, and schedule expiration. The message helpers do not themselves run a network service or dispatch messages. There is no quorum, leader election, coordinator failover, or replay protection yet.
+
+
+## Running the initial coordinator/agent service
+
+The first runnable service supports one configured remote peer per coordinator process. The persistent trust registry can hold 64 approvals, but the TLS listener is deliberately pinned to a single peer certificate per process because the current TLS accept API takes one peer pin at handshake time.
+
+On the coordinator, create its identity, exchange certificates and fingerprints out-of-band, then approve the remote node:
+
+```sh
+opencloud identity init --dir ./coordinator-identity --id coordinator
+opencloud cluster approve --trust ./cluster-trust.db --id worker-1 --fingerprint '<worker SHA-256 fingerprint>'
+opencloud cluster serve --trust ./cluster-trust.db --identity-dir ./coordinator-identity --peer-id worker-1 --peer-cert ./worker-identity/node-cert.pem --peer-fingerprint '<worker SHA-256 fingerprint>' --bind 127.0.0.1 --port 7443
+```
+
+On the worker, trust the coordinator's public certificate and connect:
+
+```sh
+opencloud identity init --dir ./worker-identity --id worker-1
+opencloud cluster join --identity-dir ./worker-identity --id worker-1 --host 127.0.0.1 --port 7443 --coordinator-cert ./coordinator-identity/node-cert.pem --coordinator-fingerprint '<coordinator SHA-256 fingerprint>' --interval 15
+```
+
+The trust registry is a strict node-id=fingerprint text file. It is written through a temporary file and owner-only permissions on POSIX. Approval must be performed locally by an operator. The agent sends JOIN, periodic HEARTBEAT, and LEAVE on clean shutdown. The coordinator validates the TLS certificate pin and then independently checks that the message identity matches the approved registry entry.
+
+This initial service is blocking and handles one peer at a time. It has no reconnect loop, connection deadlines, background lease timer while blocked in accept/read, remote inventory payload, service manager integration, or coordinator failover. A disconnected peer's last known state may remain ONLINE until a later message causes expiration to be evaluated. Use a firewall and bind to a controlled interface; do not expose this as a production management endpoint.
