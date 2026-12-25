@@ -25,8 +25,14 @@ add_library(opencloud_core STATIC
     src/network/protocol.c
     src/cluster/membership.c
     src/cluster/service.c
+    src/runtime/workload.c
     src/platform/platform.c
 )
+if(WIN32)
+    target_sources(opencloud_core PRIVATE src/runtime/process_windows.c)
+else()
+    target_sources(opencloud_core PRIVATE src/runtime/process_posix.c)
+endif()
 target_include_directories(opencloud_core PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
 )
@@ -61,6 +67,11 @@ if(BUILD_TESTING)
         target_link_libraries(opencloud_transport_tests PRIVATE opencloud_core Threads::Threads)
         target_compile_options(opencloud_transport_tests PRIVATE -UNDEBUG)
         add_test(NAME opencloud_transport_tests COMMAND opencloud_transport_tests)
+
+        add_executable(opencloud_workload_tests tests/test_workload.c)
+        target_link_libraries(opencloud_workload_tests PRIVATE opencloud_core)
+        target_compile_options(opencloud_workload_tests PRIVATE -UNDEBUG)
+        add_test(NAME opencloud_workload_tests COMMAND opencloud_workload_tests)
 
         add_executable(opencloud_cluster_service_tests tests/test_cluster_service.c)
         target_link_libraries(opencloud_cluster_service_tests PRIVATE opencloud_core Threads::Threads)
