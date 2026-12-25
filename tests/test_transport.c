@@ -29,7 +29,7 @@ static void *server_main(void *opaque)
     opencloud_socket accepted = OPENCLOUD_INVALID_SOCKET;
     args->result = (int)opencloud_tcp_accept(args->listener, &accepted);
     if (args->result == (int)OPENCLOUD_TCP_OK)
-        args->result = (int)opencloud_tls_channel_accept(
+        args->result = (int)opencloud_tls_channel_accept_bundle(
             &channel, (intptr_t)accepted, args->identity_dir,
             args->peer_bundle, args->authenticated_fingerprint,
             OPENCLOUD_IDENTITY_FINGERPRINT_MAX);
