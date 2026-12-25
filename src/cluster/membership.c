@@ -156,7 +156,10 @@ opencloud_cluster_result opencloud_cluster_trust_load(
             (void)fclose(file); return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
         }
         newline = strchr(line, '\n');
-        if (newline != NULL) *newline = '\0';
+        if (newline != NULL) {
+            *newline = '\0';
+            if (newline > line && newline[-1] == '\r') newline[-1] = '\0';
+        }
         if (separator == NULL || newline == NULL) {
             (void)fclose(file); return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
         }
@@ -264,6 +267,7 @@ opencloud_cluster_result opencloud_cluster_snapshot_load(
         size_t i;
         if (newline == NULL) { (void)fclose(file); return OPENCLOUD_CLUSTER_ERROR_PROTOCOL; }
         *newline = '\0';
+        if (newline > line && newline[-1] == '\r') newline[-1] = '\0';
         if (sscanf(line, "%63[^|]|%95[^|]|%63[^|]|%63[^|]|%u|%llu%c",
                 node_id, fingerprint, os, arch, &cpus, &memory, &extra) != 6 ||
             !valid_node_id(node_id) || !valid_fingerprint(fingerprint) ||
