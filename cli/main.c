@@ -160,6 +160,8 @@ static void print_usage(const char *program)
     (void)printf("  %s node info [--config FILE]\n", program);
     (void)printf("  %s node init --config FILE [--id ID] [--name NAME]\n", program);
     (void)printf("  %s agent run [--config FILE]\n", program);
+    (void)printf("  %s identity init --dir DIR --id NODE_ID\n", program);
+    (void)printf("  %s identity fingerprint --dir DIR\n", program);
 }
 
 static const char *option_value(int argc, char **argv, const char *option)
@@ -185,24 +187,24 @@ int main(int argc, char **argv)
     if (argc >= 3 && strcmp(argv[1], "identity") == 0) {
         const char *directory = option_value(argc, argv, "--dir");
         if (directory == NULL) {
-            (void)fprintf(stderr, "identity command requires --dir DIR\\n");
+            (void)fprintf(stderr, "identity command requires --dir DIR\n");
             return 2;
         }
         if (strcmp(argv[2], "init") == 0) {
             const char *id = option_value(argc, argv, "--id");
             opencloud_identity_result identity_result;
             if (id == NULL) {
-                (void)fprintf(stderr, "identity init requires --id NODE_ID\\n");
+                (void)fprintf(stderr, "identity init requires --id NODE_ID\n");
                 return 2;
             }
             identity_result = opencloud_identity_create(directory, id);
             if (identity_result != OPENCLOUD_IDENTITY_OK) {
-                (void)fprintf(stderr, "Identity creation failed: %s\\n",
+                (void)fprintf(stderr, "Identity creation failed: %s\n",
                               opencloud_identity_result_name(identity_result));
                 return 1;
             }
-            (void)printf("Created Ed25519 node identity in %s\\n", directory);
-            (void)printf("Protect node-key.pem; share only node-cert.pem.\\n");
+            (void)printf("Created Ed25519 node identity in %s\n", directory);
+            (void)printf("Protect node-key.pem; share only node-cert.pem.\n");
             return 0;
         }
         if (strcmp(argv[2], "fingerprint") == 0) {
@@ -210,14 +212,14 @@ int main(int argc, char **argv)
             opencloud_identity_result identity_result =
                 opencloud_identity_fingerprint(directory, fingerprint, sizeof(fingerprint));
             if (identity_result != OPENCLOUD_IDENTITY_OK) {
-                (void)fprintf(stderr, "Identity check failed: %s\\n",
+                (void)fprintf(stderr, "Identity check failed: %s\n",
                               opencloud_identity_result_name(identity_result));
                 return 1;
             }
-            (void)printf("SHA-256 certificate fingerprint: %s\\n", fingerprint);
+            (void)printf("SHA-256 certificate fingerprint: %s\n", fingerprint);
             return 0;
         }
-        (void)fprintf(stderr, "Unknown identity command.\\n");
+        (void)fprintf(stderr, "Unknown identity command.\n");
         return 2;
     }
 
