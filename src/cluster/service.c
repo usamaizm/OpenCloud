@@ -251,6 +251,7 @@ int opencloud_cluster_serve(
     size_t i;
     if (identity_directory == NULL || trust_path == NULL ||
         trusted_peer_bundle == NULL || inventory_snapshot_path == NULL ||
+        strcmp(trust_path, inventory_snapshot_path) == 0 ||
         should_continue == NULL || heartbeat_timeout_seconds == 0U)
         return 2;
     (void)memset(&server, 0, sizeof(server));
