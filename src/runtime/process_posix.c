@@ -11,12 +11,12 @@
 #include <time.h>
 #include <unistd.h>
 
-static void child_limit(int resource, rlim_t value)
+static int child_limit(int resource, rlim_t value)
 {
     struct rlimit limit;
     limit.rlim_cur = value;
     limit.rlim_max = value;
-    (void)setrlimit(resource, &limit);
+    return setrlimit(resource, &limit);
 }
 
 opencloud_workload_result opencloud_workload_start(
@@ -39,12 +39,16 @@ opencloud_workload_result opencloud_workload_start(
     if (child < 0) return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
     if (child == 0) {
         struct rlimit core_limit = {0U, 0U};
-        (void)setrlimit(RLIMIT_CORE, &core_limit);
-        if (spec->cpu_time_limit_seconds > 0U)
-            child_limit(RLIMIT_CPU, (rlim_t)spec->cpu_time_limit_seconds);
+        if (setrlimit(RLIMIT_CORE, &core_limit) != 0) _exit(126);
+        if (spec->cpu_time_limit_seconds > 0U &&
+            child_limit(RLIMIT_CPU, (rlim_t)spec->cpu_time_limit_seconds) != 0)
+            _exit(126);
 #ifdef RLIMIT_AS
-        if (spec->memory_limit_bytes > 0U)
-            child_limit(RLIMIT_AS, (rlim_t)spec->memory_limit_bytes);
+        if (spec->memory_limit_bytes > 0U &&
+            child_limit(RLIMIT_AS, (rlim_t)spec->memory_limit_bytes) != 0)
+            _exit(126);
+#else
+        if (spec->memory_limit_bytes > 0U) _exit(126);
 #endif
         if (spec->working_directory[0] != '\0' &&
             chdir(spec->working_directory) != 0) _exit(126);
