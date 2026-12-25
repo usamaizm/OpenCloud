@@ -121,8 +121,8 @@ static int save_state(const char *path, const opencloud_workload_manager *manage
             (void)memcpy(parent, path, path_length + 1U);
             slash = strrchr(parent, '/');
             if (slash == NULL) (void)strcpy(parent, ".");
-            else if (slash == parent) slash[1] = '\\0';
-            else *slash = '\\0';
+            else if (slash == parent) slash[1] = '\0';
+            else *slash = '\0';
             directory_fd = open(parent, O_RDONLY);
             if (directory_fd < 0 || fsync(directory_fd) != 0) result = -1;
             if (directory_fd >= 0) close(directory_fd);
