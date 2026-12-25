@@ -14,8 +14,9 @@
 typedef struct server_args {
     opencloud_socket listener;
     const char *identity_dir;
-    const char *peer_cert;
-    const char *peer_fingerprint;
+    const char *peer_bundle;
+    char *authenticated_fingerprint;
+    const char *expected_fingerprint;
     int result;
 } server_args;
 
@@ -30,9 +31,12 @@ static void *server_main(void *opaque)
     if (args->result == (int)OPENCLOUD_TCP_OK)
         args->result = (int)opencloud_tls_channel_accept(
             &channel, (intptr_t)accepted, args->identity_dir,
-            args->peer_cert, args->peer_fingerprint);
+            args->peer_bundle, args->authenticated_fingerprint,
+            OPENCLOUD_IDENTITY_FINGERPRINT_MAX);
     if (args->result == (int)OPENCLOUD_TRANSPORT_OK) {
-        args->result = (int)opencloud_protocol_receive(
+        if (strcmp(args->authenticated_fingerprint, args->expected_fingerprint) != 0)
+            args->result = (int)OPENCLOUD_TRANSPORT_ERROR_PEER;
+        else args->result = (int)opencloud_protocol_receive(
             &channel, &message, payload, sizeof(payload));
         if (args->result == (int)OPENCLOUD_TRANSPORT_OK &&
             (message.type != 7U || message.payload_length != 12U ||
@@ -73,8 +77,12 @@ int main(void)
 
     args.listener = listener;
     args.identity_dir = b_dir;
-    args.peer_cert = a_cert;
-    args.peer_fingerprint = a_fp;
+    args.peer_bundle = a_cert;
+    {
+        static char authenticated[OPENCLOUD_IDENTITY_FINGERPRINT_MAX];
+        args.authenticated_fingerprint = authenticated;
+    }
+    args.expected_fingerprint = a_fp;
     args.result = (int)OPENCLOUD_TRANSPORT_ERROR_TLS;
     assert(pthread_create(&server_thread, NULL, server_main, &args) == 0);
 
