@@ -5,6 +5,12 @@
 #include <stdio.h>
 #include <string.h>
 #if defined(_WIN32)
+#include <windows.h>
+#else
+#include <sys/select.h>
+#include <sys/time.h>
+#endif
+#if defined(_WIN32)
 #include <winsock2.h>
 #include <ws2tcpip.h>
 typedef SOCKET oc_native_socket;
@@ -136,6 +142,57 @@ uint16_t opencloud_tcp_bound_port(opencloud_socket listener)
         return 0U;
     port = strtoul(service, NULL, 10);
     return (port > 0UL && port <= 65535UL) ? (uint16_t)port : 0U;
+}
+
+
+opencloud_tcp_result opencloud_tcp_accept_timeout(opencloud_socket listener,
+    opencloud_socket *client, uint32_t timeout_ms)
+{
+    fd_set read_set;
+    struct timeval timeout;
+    int selected;
+    if (listener == OPENCLOUD_INVALID_SOCKET || client == NULL)
+        return OPENCLOUD_TCP_ERROR_ARGUMENT;
+    FD_ZERO(&read_set);
+    FD_SET((int)listener, &read_set);
+    timeout.tv_sec = (long)(timeout_ms / 1000U);
+    timeout.tv_usec = (long)((timeout_ms % 1000U) * 1000U);
+#if defined(_WIN32)
+    selected = select(0, &read_set, NULL, NULL, &timeout);
+#else
+    selected = select((int)listener + 1, &read_set, NULL, NULL, &timeout);
+#endif
+    if (selected == 0) return OPENCLOUD_TCP_ERROR_ACCEPT;
+    if (selected < 0) return OPENCLOUD_TCP_ERROR_ACCEPT;
+    return opencloud_tcp_accept(listener, client);
+}
+
+opencloud_tcp_result opencloud_tcp_set_io_timeout(opencloud_socket socket_handle,
+    uint32_t timeout_ms)
+{
+    if (socket_handle == OPENCLOUD_INVALID_SOCKET) return OPENCLOUD_TCP_ERROR_ARGUMENT;
+#if defined(_WIN32)
+    {
+        DWORD timeout = (DWORD)timeout_ms;
+        if (setsockopt(to_native_socket(socket_handle), SOL_SOCKET, SO_RCVTIMEO,
+                (const char *)&timeout, (int)sizeof(timeout)) != 0 ||
+            setsockopt(to_native_socket(socket_handle), SOL_SOCKET, SO_SNDTIMEO,
+                (const char *)&timeout, (int)sizeof(timeout)) != 0)
+            return OPENCLOUD_TCP_ERROR_SOCKET;
+    }
+#else
+    {
+        struct timeval timeout;
+        timeout.tv_sec = (time_t)(timeout_ms / 1000U);
+        timeout.tv_usec = (suseconds_t)((timeout_ms % 1000U) * 1000U);
+        if (setsockopt(to_native_socket(socket_handle), SOL_SOCKET, SO_RCVTIMEO,
+                &timeout, (socklen_t)sizeof(timeout)) != 0 ||
+            setsockopt(to_native_socket(socket_handle), SOL_SOCKET, SO_SNDTIMEO,
+                &timeout, (socklen_t)sizeof(timeout)) != 0)
+            return OPENCLOUD_TCP_ERROR_SOCKET;
+    }
+#endif
+    return OPENCLOUD_TCP_OK;
 }
 
 opencloud_tcp_result opencloud_tcp_connect(const char *host, const char *service,
