@@ -27,15 +27,13 @@ static uint64_t monotonic_seconds(void)
 #endif
 }
 
-static void sleep_seconds(uint32_t seconds)
+static void sleep_one_second(void)
 {
 #if defined(_WIN32)
-    Sleep(seconds * 1000U);
+    Sleep(1000U);
 #else
-    struct timespec request;
-    request.tv_sec = (time_t)seconds;
-    request.tv_nsec = 0L;
-    while (nanosleep(&request, &request) != 0 && errno == EINTR) { }
+    const struct timespec request = {1, 0};
+    (void)nanosleep(&request, NULL);
 #endif
 }
 
@@ -140,12 +138,19 @@ int opencloud_cluster_agent_run(
             node_id, own_fingerprint) != OPENCLOUD_CLUSTER_OK)
         goto cleanup;
     (void)printf("Joined cluster as '%s'.\n", node_id);
-    while (should_continue(context) != 0) {
-        sleep_seconds(heartbeat_interval_seconds);
-        if (should_continue(context) == 0) break;
-        if (opencloud_cluster_send(&channel, OPENCLOUD_MESSAGE_CLUSTER_HEARTBEAT,
-                node_id, own_fingerprint) != OPENCLOUD_CLUSTER_OK)
-            goto cleanup;
+    {
+        uint32_t elapsed = 0U;
+        while (should_continue(context) != 0) {
+            sleep_one_second();
+            if (should_continue(context) == 0) break;
+            ++elapsed;
+            if (elapsed >= heartbeat_interval_seconds) {
+                elapsed = 0U;
+                if (opencloud_cluster_send(&channel, OPENCLOUD_MESSAGE_CLUSTER_HEARTBEAT,
+                        node_id, own_fingerprint) != OPENCLOUD_CLUSTER_OK)
+                    goto cleanup;
+            }
+        }
     }
     (void)opencloud_cluster_send(&channel, OPENCLOUD_MESSAGE_CLUSTER_LEAVE,
         node_id, own_fingerprint);
