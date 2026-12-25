@@ -26,6 +26,12 @@ opencloud_tcp_result opencloud_tcp_listen(const char *host, const char *service,
                                            int backlog, opencloud_socket *listener);
 opencloud_tcp_result opencloud_tcp_accept(opencloud_socket listener,
                                            opencloud_socket *client);
+/* Waits at most timeout_ms; returns ACCEPT when the interval elapses. */
+opencloud_tcp_result opencloud_tcp_accept_timeout(opencloud_socket listener,
+    opencloud_socket *client, uint32_t timeout_ms);
+/* Applies send/receive timeouts to an accepted socket. */
+opencloud_tcp_result opencloud_tcp_set_io_timeout(opencloud_socket socket_handle,
+    uint32_t timeout_ms);
 /* Returns the bound TCP port, including when listen() was given service "0". */
 uint16_t opencloud_tcp_bound_port(opencloud_socket listener);
 opencloud_tcp_result opencloud_tcp_connect(const char *host, const char *service,
