@@ -11,6 +11,18 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+static void append_file(FILE *output, const char *path)
+{
+    FILE *input = fopen(path, "rb");
+    char buffer[4096];
+    size_t count;
+    assert(input != NULL);
+    while ((count = fread(buffer, 1U, sizeof(buffer), input)) > 0U)
+        assert(fwrite(buffer, 1U, count, output) == count);
+    assert(ferror(input) == 0);
+    (void)fclose(input);
+}
+
 typedef struct server_args {
     opencloud_socket listener;
     const char *identity_dir;
@@ -52,6 +64,9 @@ int main(void)
 {
     const char *a_dir = "opencloud-tls-a";
     const char *b_dir = "opencloud-tls-b";
+    const char *extra_dir = "opencloud-tls-extra";
+    const char *extra_cert = "opencloud-tls-extra/node-cert.pem";
+    const char *bundle_path = "opencloud-tls-bundle.pem";
     const char *a_cert = "opencloud-tls-a/node-cert.pem";
     const char *b_cert = "opencloud-tls-b/node-cert.pem";
     char a_fp[OPENCLOUD_IDENTITY_FINGERPRINT_MAX];
@@ -66,8 +81,17 @@ int main(void)
 
     (void)mkdir(a_dir, 0700);
     (void)mkdir(b_dir, 0700);
+    (void)mkdir(extra_dir, 0700);
     assert(opencloud_identity_create(a_dir, "test-node-a") == OPENCLOUD_IDENTITY_OK);
     assert(opencloud_identity_create(b_dir, "test-node-b") == OPENCLOUD_IDENTITY_OK);
+    assert(opencloud_identity_create(extra_dir, "test-node-extra") == OPENCLOUD_IDENTITY_OK);
+    {
+        FILE *bundle = fopen(bundle_path, "wb");
+        assert(bundle != NULL);
+        append_file(bundle, a_cert);
+        append_file(bundle, extra_cert);
+        (void)fclose(bundle);
+    }
     assert(opencloud_identity_fingerprint(a_dir, a_fp, sizeof(a_fp)) == OPENCLOUD_IDENTITY_OK);
     assert(opencloud_identity_fingerprint(b_dir, b_fp, sizeof(b_fp)) == OPENCLOUD_IDENTITY_OK);
     assert(opencloud_tcp_listen("127.0.0.1", "0", 4, &listener) == OPENCLOUD_TCP_OK);
@@ -77,7 +101,7 @@ int main(void)
 
     args.listener = listener;
     args.identity_dir = b_dir;
-    args.peer_bundle = a_cert;
+    args.peer_bundle = bundle_path;
     {
         static char authenticated[OPENCLOUD_IDENTITY_FINGERPRINT_MAX];
         args.authenticated_fingerprint = authenticated;
@@ -101,8 +125,12 @@ int main(void)
     (void)remove(a_cert);
     (void)remove("opencloud-tls-b/node-key.pem");
     (void)remove(b_cert);
+    (void)remove("opencloud-tls-extra/node-key.pem");
+    (void)remove(extra_cert);
+    (void)remove(bundle_path);
     (void)rmdir(a_dir);
     (void)rmdir(b_dir);
+    (void)rmdir(extra_dir);
     (void)puts("OpenCloud TLS protocol integration test passed.");
     return 0;
 }
