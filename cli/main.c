@@ -197,7 +197,7 @@ static int cluster_approve_command(const char *trust_path, const char *node_id,
         }
     } else if (errno == ENOENT) opencloud_cluster_init(&cluster);
     else {
-        (void)fprintf(stderr, "Cannot access trust registry; refusing to initialize a new one.\\n");
+        (void)fprintf(stderr, "Cannot access trust registry; refusing to initialize a new one.\n");
         return 1;
     }
     if (opencloud_cluster_approve_peer(&cluster, node_id, fingerprint) != OPENCLOUD_CLUSTER_OK) {
@@ -233,7 +233,8 @@ static int run_cluster_serve(int argc, char **argv)
     const char *peer_cert = option_value(argc, argv, "--peer-cert");
     const char *peer_fp = option_value(argc, argv, "--peer-fingerprint");
     const char *port = option_value(argc, argv, "--port");
-    const char *bind_host = option_value(argc, argv, "--bind");
+    const char *bind_option = option_value(argc, argv, "--bind");
+    const char *bind_host = bind_option != NULL ? bind_option : "127.0.0.1";
     const char *timeout_text = option_value(argc, argv, "--timeout");
     unsigned long timeout = 90UL;
     char *end = NULL;
