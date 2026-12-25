@@ -2,33 +2,41 @@
 
 This roadmap is staged around portable foundations. A checkbox means work is complete only when code, tests, and documentation support the claim.
 
-## Stage 0 — Architecture foundation
+## Stage 0 — Architecture and C foundation
 
 - [x] Establish project identity and initial design principles.
 - [x] Record the initial control-plane and node architecture.
 - [x] Establish deployment-environment agnostic as a core principle.
+- [x] Select C17 as the initial implementation language baseline.
+- [x] Add a CMake-based starter executable and CTest smoke/unit tests.
 - [ ] Define node capability schema and adapter contract.
-- [ ] Define the first support matrix and threat model.
+- [ ] Define the first supported OS/CPU matrix and threat model.
+- [ ] Add CI builds for the first compiler/platform matrix.
 
 ## Stage 1 — First native node
 
-**Goal:** OpenCloud runs as a local service on one supported OS.
+**Goal:** OpenCloud runs as a local node process on a tested OS.
 
-- [ ] Choose first OS and CPU architecture target.
-- [ ] Create Go module, CLI, and node service.
-- [ ] Implement configuration, version, status, logging, and graceful shutdown.
-- [ ] Report node identity, platform, health, and basic capabilities.
+- [x] Provide a minimal executable with help and version output.
+- [x] Detect and report compile-time OS and CPU architecture.
+- [ ] Select and validate the first supported OS and CPU architecture target.
+- [ ] Implement configuration, structured logging, and graceful shutdown.
+- [ ] Report stable node identity, health, and measured capabilities.
 - [ ] Persist minimal local metadata and test recovery.
+- [ ] Add native service installation and lifecycle integration.
 
-## Stage 2 — Portable packaging
+## Stage 2 — Portable build and packaging
 
-**Goal:** provide multiple installation forms without changing core semantics.
+**Goal:** build and distribute supported targets reproducibly.
 
-- [ ] Build reproducible native packages for the first OS.
+- [x] Establish C17 and CMake as the initial build baseline.
+- [ ] Validate GCC and Clang builds on supported targets.
+- [ ] Add MSVC build validation.
+- [ ] Add cross-compilation toolchains and architecture test strategy.
+- [ ] Build reproducible native packages for the first supported OS.
 - [ ] Publish a container image for supported roles.
 - [ ] Document container privileges, mounts, namespaces, and limitations.
 - [ ] Define a VM appliance packaging approach.
-- [ ] Establish cross-compilation and architecture test strategy.
 
 ## Stage 3 — Local workloads and adapters
 
@@ -62,6 +70,7 @@ This roadmap is staged around portable foundations. A checkbox means work is com
 - [ ] Add edge/embedded agent profiles where resources permit.
 - [ ] Define storage and networking extension contracts.
 - [ ] Add additional OS and architecture targets based on tested demand.
+- [ ] Define a separate freestanding/bare-metal runtime profile if justified.
 
 ## Stage 7 — Operator experience and ecosystem
 
