@@ -99,3 +99,8 @@ Apache License 2.0. See [LICENSE](LICENSE).
 ### Initial cluster membership core
 
 The library defines approved-peer JOIN, HEARTBEAT, and LEAVE messages plus lease-based stale detection. Applying messages requires the TLS-authenticated peer fingerprint, not merely a fingerprint claimed in the payload. Membership is an in-memory state machine, not yet a persistent or running cluster service. See [Node Transport](docs/NODE_TRANSPORT.md).
+
+
+### Running a first two-node cluster (development)
+
+OpenCloud includes an initial blocking coordinator/agent service. The coordinator persists an operator-approved peer registry and pins one remote certificate per process; the worker authenticates the coordinator, sends JOIN and periodic HEARTBEAT messages, and sends LEAVE on clean shutdown. See [Node Transport](docs/NODE_TRANSPORT.md). This is a development slice, not a production multi-peer control plane.
