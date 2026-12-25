@@ -4,7 +4,7 @@
 
 OpenCloud aims to make cloud infrastructure as approachable as running a local application: deploy it on one machine, then connect more machines and execution environments into a coordinated platform.
 
-> **Project status:** Early implementation / foundation stage. The repository contains a C17 local node core, file-based non-secret configuration, host resource discovery, a foreground local heartbeat loop, and Ed25519 node identity provisioning. It is not yet a remote cluster agent or production daemon. A TLS 1.3 mutual-authentication channel primitive is implemented over caller-provided TCP sockets. Automatic peer enrollment, listener/client socket management, the cluster protocol, workload orchestration, hypervisor integration, and bare-metal boot support are not implemented. OpenCloud is not production-ready.
+> **Project status:** Early implementation / foundation stage. The repository contains a C17 local node core, file-based non-secret configuration, host resource discovery, a foreground local heartbeat loop, and Ed25519 node identity provisioning. It is not yet a remote cluster agent or production daemon. A TLS 1.3 mutual-authentication channel primitive is implemented over caller-provided TCP sockets. Automatic peer enrollment, a running cluster daemon, workload orchestration, hypervisor integration, and bare-metal boot support are not implemented. TCP/TLS framing primitives and an initial in-memory, explicitly approved membership state machine are available. OpenCloud is not production-ready.
 
 ## Vision
 
@@ -94,3 +94,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Do not ex
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE).
+
+
+### Initial cluster membership core
+
+The library defines approved-peer JOIN, HEARTBEAT, and LEAVE messages plus lease-based stale detection. Applying messages requires the TLS-authenticated peer fingerprint, not merely a fingerprint claimed in the payload. Membership is an in-memory state machine, not yet a persistent or running cluster service. See [Node Transport](docs/NODE_TRANSPORT.md).
