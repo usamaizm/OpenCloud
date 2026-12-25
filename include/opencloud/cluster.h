@@ -75,6 +75,11 @@ opencloud_cluster_result opencloud_cluster_trust_save(
     const char *path, const opencloud_cluster *cluster);
 opencloud_cluster_result opencloud_cluster_trust_load(
     const char *path, opencloud_cluster *cluster);
+/* Persist and restore inventory only for identities already in the trust registry. */
+opencloud_cluster_result opencloud_cluster_snapshot_save(
+    const char *path, const opencloud_cluster *cluster);
+opencloud_cluster_result opencloud_cluster_snapshot_load(
+    const char *path, opencloud_cluster *cluster);
 /* Approval is an explicit local operator action. Re-approving the same identity is idempotent. */
 opencloud_cluster_result opencloud_cluster_approve_peer(
     opencloud_cluster *cluster, const char *node_id, const char *fingerprint);
