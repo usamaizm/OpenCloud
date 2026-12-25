@@ -20,15 +20,15 @@ static int make_identity_path(char *output, size_t capacity,
     return written > 0 && (size_t)written < capacity;
 }
 
-static int fingerprint_matches(X509 *certificate, const char *expected)
+static int fingerprint_format(X509 *certificate, char *actual, size_t capacity)
 {
     unsigned char digest[EVP_MAX_MD_SIZE];
     unsigned int length = 0U;
-    char actual[OPENCLOUD_IDENTITY_FINGERPRINT_MAX];
     static const char hex[] = "0123456789ABCDEF";
     size_t i;
 
-    if (certificate == NULL || expected == NULL ||
+    if (certificate == NULL || actual == NULL ||
+        capacity < OPENCLOUD_IDENTITY_FINGERPRINT_MAX ||
         X509_digest(certificate, EVP_sha256(), digest, &length) != 1 ||
         length != 32U) return 0;
     for (i = 0U; i < (size_t)length; ++i) {
@@ -36,7 +36,15 @@ static int fingerprint_matches(X509 *certificate, const char *expected)
         actual[i * 3U + 1U] = hex[digest[i] & 0x0fU];
         actual[i * 3U + 2U] = (i + 1U == (size_t)length) ? '\0' : ':';
     }
-    return strcmp(actual, expected) == 0;
+    return 1;
+}
+
+static int fingerprint_matches(X509 *certificate, const char *expected)
+{
+    char actual[OPENCLOUD_IDENTITY_FINGERPRINT_MAX];
+    return expected != NULL &&
+        fingerprint_format(certificate, actual, sizeof(actual)) &&
+        strcmp(actual, expected) == 0;
 }
 
 static opencloud_transport_result channel_handshake(
@@ -45,6 +53,8 @@ static opencloud_transport_result channel_handshake(
     const char *identity_directory,
     const char *trusted_peer_certificate,
     const char *expected_peer_fingerprint,
+    char *authenticated_fingerprint,
+    size_t fingerprint_capacity,
     int server
 )
 {
@@ -58,8 +68,9 @@ static opencloud_transport_result channel_handshake(
 
     if (channel == NULL || socket_handle < 0 || socket_handle > INT_MAX ||
         identity_directory == NULL || trusted_peer_certificate == NULL ||
-        expected_peer_fingerprint == NULL ||
-        strlen(expected_peer_fingerprint) != 95U ||
+        (expected_peer_fingerprint != NULL && strlen(expected_peer_fingerprint) != 95U) ||
+        (authenticated_fingerprint != NULL &&
+         fingerprint_capacity < OPENCLOUD_IDENTITY_FINGERPRINT_MAX) ||
         !make_identity_path(key_path, sizeof(key_path), identity_directory, "node-key.pem") ||
         !make_identity_path(cert_path, sizeof(cert_path), identity_directory, "node-cert.pem")) {
         return OPENCLOUD_TRANSPORT_ERROR_ARGUMENT;
@@ -86,7 +97,11 @@ static opencloud_transport_result channel_handshake(
     if (handshake_result != 1) goto cleanup;
 
     peer = SSL_get_peer_certificate(session);
-    if (peer == NULL || !fingerprint_matches(peer, expected_peer_fingerprint)) {
+    if (peer == NULL ||
+        (expected_peer_fingerprint != NULL &&
+         !fingerprint_matches(peer, expected_peer_fingerprint)) ||
+        (authenticated_fingerprint != NULL &&
+         !fingerprint_format(peer, authenticated_fingerprint, fingerprint_capacity))) {
         result = OPENCLOUD_TRANSPORT_ERROR_PEER;
         goto cleanup;
     }
@@ -109,7 +124,21 @@ opencloud_transport_result opencloud_tls_channel_accept(
     const char *expected_peer_fingerprint)
 {
     return channel_handshake(channel, socket_handle, identity_directory,
-        trusted_peer_certificate, expected_peer_fingerprint, 1);
+        trusted_peer_certificate, expected_peer_fingerprint, NULL, 0U, 1);
+}
+
+
+opencloud_transport_result opencloud_tls_channel_accept_bundle(
+    opencloud_tls_channel *channel, intptr_t socket_handle,
+    const char *identity_directory, const char *trusted_peer_bundle,
+    char *authenticated_fingerprint, size_t fingerprint_capacity)
+{
+    if (authenticated_fingerprint == NULL ||
+        fingerprint_capacity < OPENCLOUD_IDENTITY_FINGERPRINT_MAX)
+        return OPENCLOUD_TRANSPORT_ERROR_ARGUMENT;
+    return channel_handshake(channel, socket_handle, identity_directory,
+        trusted_peer_bundle, NULL, authenticated_fingerprint,
+        fingerprint_capacity, 1);
 }
 
 opencloud_transport_result opencloud_tls_channel_connect(
@@ -118,7 +147,7 @@ opencloud_transport_result opencloud_tls_channel_connect(
     const char *expected_peer_fingerprint)
 {
     return channel_handshake(channel, socket_handle, identity_directory,
-        trusted_peer_certificate, expected_peer_fingerprint, 0);
+        trusted_peer_certificate, expected_peer_fingerprint, NULL, 0U, 0);
 }
 
 opencloud_transport_result opencloud_tls_channel_write(
