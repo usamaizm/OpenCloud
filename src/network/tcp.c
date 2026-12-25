@@ -1,3 +1,6 @@
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200112L
+#endif
 #include "opencloud/tcp.h"
 
 #include <stddef.h>
@@ -5,14 +8,15 @@
 #include <stdio.h>
 #include <string.h>
 #if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #else
 #include <sys/select.h>
 #include <sys/time.h>
 #endif
 #if defined(_WIN32)
-#include <winsock2.h>
-#include <ws2tcpip.h>
 typedef SOCKET oc_native_socket;
 #define OC_BAD_SOCKET INVALID_SOCKET
 #define oc_last_error() WSAGetLastError()
