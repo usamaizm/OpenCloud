@@ -48,6 +48,24 @@ int main(void)
     assert(record->finished_at == 202U);
     assert(opencloud_workload_manager_stop(&manager, "managed-sleep", 203U) == OPENCLOUD_WORKLOAD_MANAGER_ERROR_STATE);
 
+    opencloud_workload_spec_init(&spec);
+    (void)snprintf(spec.workload_id, sizeof(spec.workload_id), "managed-output");
+    (void)snprintf(spec.executable, sizeof(spec.executable), "/usr/bin/printf");
+    spec.argument_count = 1U;
+    (void)snprintf(spec.arguments[0], sizeof(spec.arguments[0]), "captured-output");
+    assert(opencloud_workload_manager_submit(&manager, &spec, 300U) == OPENCLOUD_WORKLOAD_MANAGER_OK);
+    assert(opencloud_workload_manager_start(&manager, "managed-output", 301U) == OPENCLOUD_WORKLOAD_MANAGER_OK);
+    for (attempts = 0U; attempts < 100U; ++attempts) {
+        assert(opencloud_workload_manager_refresh(&manager, "managed-output", 302U + attempts) == OPENCLOUD_WORKLOAD_MANAGER_OK);
+        record = opencloud_workload_manager_find(&manager, "managed-output");
+        if (record->state == OPENCLOUD_WORKLOAD_STATE_EXITED) break;
+        (void)nanosleep(&delay, NULL);
+    }
+    assert(record != NULL && record->state == OPENCLOUD_WORKLOAD_STATE_EXITED);
+    assert(record->output_size == strlen("captured-output"));
+    assert(memcmp(record->output, "captured-output", record->output_size) == 0);
+    assert(record->output_truncated == 0);
+
     (void)puts("OpenCloud workload manager tests passed.");
     return 0;
 }
