@@ -7,7 +7,7 @@ project(OpenCloud
 )
 
 include(CTest)
-find_package(OpenSSL 1.1.1 REQUIRED COMPONENTS Crypto)
+find_package(OpenSSL 1.1.1 REQUIRED COMPONENTS Crypto SSL)
 
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -19,6 +19,7 @@ add_library(opencloud_core STATIC
     src/core/config.c
     src/core/agent.c
     src/core/identity.c
+    src/network/transport.c
     src/platform/platform.c
 )
 target_include_directories(opencloud_core
@@ -26,7 +27,7 @@ target_include_directories(opencloud_core
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
 )
 target_compile_features(opencloud_core PUBLIC c_std_17)
-target_link_libraries(opencloud_core PUBLIC OpenSSL::Crypto)
+target_link_libraries(opencloud_core PUBLIC OpenSSL::Crypto OpenSSL::SSL)
 
 if(MSVC)
     target_compile_options(opencloud_core PRIVATE /W4)
