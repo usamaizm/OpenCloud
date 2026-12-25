@@ -55,6 +55,11 @@ typedef struct opencloud_cluster_event {
 } opencloud_cluster_event;
 
 void opencloud_cluster_init(opencloud_cluster *cluster);
+/* Trust registry is stored as strict text and protected with owner-only permissions. */
+opencloud_cluster_result opencloud_cluster_trust_save(
+    const char *path, const opencloud_cluster *cluster);
+opencloud_cluster_result opencloud_cluster_trust_load(
+    const char *path, opencloud_cluster *cluster);
 /* Approval is an explicit local operator action. Re-approving the same identity is idempotent. */
 opencloud_cluster_result opencloud_cluster_approve_peer(
     opencloud_cluster *cluster, const char *node_id, const char *fingerprint);
