@@ -46,7 +46,7 @@ Payloads are limited to 1 MiB. `opencloud_protocol_receive()` writes into a call
 
 ## Tests
 
-On POSIX systems, CTest runs `opencloud_transport_tests`, which creates two independent identities, connects a local TCP client to a loopback listener, completes mutual TLS authentication, and exchanges a framed message. The Windows CI job builds the portable TCP layer; the socketpair integration test is currently POSIX-only.
+On POSIX systems, CTest runs `opencloud_transport_tests`, which creates independent identities, builds a PEM bundle containing multiple trusted client certificates, connects a local TCP client to a loopback listener, completes mutual TLS authentication using the bundle, and exchanges a framed message. The Windows CI job builds the portable TCP layer; the socketpair integration test is currently POSIX-only.
 
 ## Remaining limitations
 
