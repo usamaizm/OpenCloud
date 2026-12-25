@@ -1,0 +1,130 @@
+#define _POSIX_C_SOURCE 200809L
+#include "opencloud/workload_service.h"
+
+#include <assert.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+
+typedef struct service_context {
+    const char *socket_path;
+    const char *state_path;
+    volatile int running;
+    int result;
+} service_context;
+
+static int keep_running(void *context)
+{
+    return ((service_context *)context)->running != 0;
+}
+
+static void *service_thread(void *context)
+{
+    service_context *service = (service_context *)context;
+    service->result = opencloud_workload_supervisor_run(
+        service->socket_path, service->state_path, keep_running, service);
+    return NULL;
+}
+
+static void request_init(opencloud_workload_rpc_request *request,
+                         opencloud_workload_rpc_operation operation)
+{
+    (void)memset(request, 0, sizeof(*request));
+    (void)memcpy(request->magic, "OCLDWR1", 8U);
+    request->version = OPENCLOUD_WORKLOAD_RPC_VERSION;
+    request->operation = (uint32_t)operation;
+}
+
+int main(void)
+{
+    char directory[] = "/tmp/opencloud-workload-XXXXXX";
+    char socket_path[256];
+    char state_path[256];
+    service_context service;
+    pthread_t thread;
+    opencloud_workload_rpc_request request;
+    opencloud_workload_rpc_response *response;
+    struct timespec delay = {0, 50000000L};
+    unsigned int attempt;
+    int connected = 0;
+
+    assert(mkdtemp(directory) != NULL);
+    (void)snprintf(socket_path, sizeof(socket_path), "%s/control.sock", directory);
+    (void)snprintf(state_path, sizeof(state_path), "%s/workloads.state", directory);
+    (void)memset(&service, 0, sizeof(service));
+    service.socket_path = socket_path;
+    service.state_path = state_path;
+    service.running = 1;
+    response = (opencloud_workload_rpc_response *)calloc(1U, sizeof(*response));
+    assert(response != NULL);
+
+    assert(pthread_create(&thread, NULL, service_thread, &service) == 0);
+    request_init(&request, OPENCLOUD_WORKLOAD_RPC_LIST);
+    for (attempt = 0U; attempt < 100U; ++attempt) {
+        if (opencloud_workload_client_call(socket_path, &request, response) == 0) {
+            connected = 1;
+            break;
+        }
+        (void)nanosleep(&delay, NULL);
+    }
+    assert(connected);
+
+    request_init(&request, OPENCLOUD_WORKLOAD_RPC_SUBMIT);
+    opencloud_workload_spec_init(&request.spec);
+    (void)snprintf(request.spec.workload_id, sizeof(request.spec.workload_id), "persisted-task");
+    (void)snprintf(request.spec.executable, sizeof(request.spec.executable), "/usr/bin/printf");
+    request.spec.argument_count = 1U;
+    (void)snprintf(request.spec.arguments[0], sizeof(request.spec.arguments[0]), "durable-output");
+    assert(opencloud_workload_client_call(socket_path, &request, response) == 0);
+    assert(response->result == OPENCLOUD_WORKLOAD_MANAGER_OK);
+
+    request_init(&request, OPENCLOUD_WORKLOAD_RPC_START);
+    (void)snprintf(request.workload_id, sizeof(request.workload_id), "persisted-task");
+    assert(opencloud_workload_client_call(socket_path, &request, response) == 0);
+    assert(response->result == OPENCLOUD_WORKLOAD_MANAGER_OK);
+
+    request_init(&request, OPENCLOUD_WORKLOAD_RPC_INSPECT);
+    (void)snprintf(request.workload_id, sizeof(request.workload_id), "persisted-task");
+    for (attempt = 0U; attempt < 100U; ++attempt) {
+        assert(opencloud_workload_client_call(socket_path, &request, response) == 0);
+        assert(response->result == OPENCLOUD_WORKLOAD_MANAGER_OK);
+        if (response->records[0].state == OPENCLOUD_WORKLOAD_STATE_EXITED) break;
+        (void)nanosleep(&delay, NULL);
+    }
+    assert(response->records[0].state == OPENCLOUD_WORKLOAD_STATE_EXITED);
+    assert(response->records[0].output_size == strlen("durable-output"));
+    assert(memcmp(response->records[0].output, "durable-output",
+                  response->records[0].output_size) == 0);
+
+    service.running = 0;
+    assert(pthread_join(thread, NULL) == 0);
+    assert(service.result == 0);
+
+    service.running = 1;
+    assert(pthread_create(&thread, NULL, service_thread, &service) == 0);
+    connected = 0;
+    for (attempt = 0U; attempt < 100U; ++attempt) {
+        if (opencloud_workload_client_call(socket_path, &request, response) == 0) {
+            connected = 1;
+            break;
+        }
+        (void)nanosleep(&delay, NULL);
+    }
+    assert(connected);
+    assert(response->result == OPENCLOUD_WORKLOAD_MANAGER_OK);
+    assert(response->record_count == 1U);
+    assert(response->records[0].state == OPENCLOUD_WORKLOAD_STATE_EXITED);
+    assert(response->records[0].output_size == strlen("durable-output"));
+
+    service.running = 0;
+    assert(pthread_join(thread, NULL) == 0);
+    assert(service.result == 0);
+    free(response);
+    (void)unlink(state_path);
+    (void)rmdir(directory);
+    (void)puts("OpenCloud workload supervisor tests passed.");
+    return 0;
+}
