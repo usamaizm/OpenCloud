@@ -14,7 +14,7 @@ If no private reporting channel is configured in the repository, contact a maint
 
 ## Security design priorities
 
-The project intends to prioritize:
+The repository now includes local Ed25519 keypair and self-signed certificate provisioning using OpenSSL. The private key is written with POSIX mode 0600 on POSIX systems. Windows ACL hardening, encrypted/keychain-backed storage, certificate rotation, peer enrollment, mutual TLS, and remote authorization are not yet implemented. Do not treat the current identity files as a complete distributed trust system.\n\nThe project intends to prioritize:
 - Authenticated node identity and encrypted control traffic.
 - Least-privilege authorization.
 - Secure defaults and no public management endpoint by default.
