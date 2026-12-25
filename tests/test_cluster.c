@@ -71,6 +71,10 @@ int main(void)
     assert(opencloud_cluster_event_decode(event.message_type, payload,
            sizeof(payload), &event) == OPENCLOUD_CLUSTER_ERROR_PROTOCOL);
 
+    (void)strcpy(cluster.peers[0].fingerprint,
+        "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F");
+    (void)remove("opencloud-trust-test.db.tmp");
+    (void)remove("opencloud-trust-test.db");
     assert(opencloud_cluster_trust_save("opencloud-trust-test.db", &cluster) == OPENCLOUD_CLUSTER_OK);
     {
         opencloud_cluster loaded;
@@ -78,7 +82,7 @@ int main(void)
         assert(opencloud_cluster_trust_load("opencloud-trust-test.db", &loaded) == OPENCLOUD_CLUSTER_OK);
         assert(loaded.peer_count == 1U);
         assert(strcmp(loaded.peers[0].node_id, "node-b") == 0);
-        assert(strcmp(loaded.peers[0].fingerprint, "AA:BB:CC") == 0);
+        assert(strcmp(loaded.peers[0].fingerprint, cluster.peers[0].fingerprint) == 0);
     }
     (void)remove("opencloud-trust-test.db");
     (void)puts("OpenCloud cluster membership tests passed.");
