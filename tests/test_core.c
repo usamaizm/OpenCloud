@@ -1,7 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include <time.h>
 
 #include "opencloud/config.h"
 #include "opencloud/node.h"
@@ -46,7 +45,6 @@ static void test_config_round_trip(void)
     const char *path = "opencloud-test-config.tmp";
     opencloud_node_config original;
     opencloud_node_config loaded;
-    opencloud_config_init: ;
     opencloud_node_config_init(&original);
     (void)strcpy(original.node_id, "test-node-01");
     (void)strcpy(original.node_name, "Test Node");
