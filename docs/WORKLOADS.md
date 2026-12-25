@@ -18,3 +18,12 @@ The workload contract is portable, but the Windows backend currently returns an 
 The workload manager provides a fixed-capacity, in-memory registry of up to 64 submitted workload specifications. Workload IDs are unique within one manager lifetime. The API supports submit, start, refresh (poll), stop, and inspect-by-ID. Records expose accepted, running, exited, failed, and stopped states plus caller-supplied monotonic timestamps and exit codes.
 
 The manager is single-owner and is not internally synchronized; the embedding service must serialize calls. Records are retained until the manager is reinitialized, so capacity is not reclaimed automatically. Timestamps are supplied by the caller and must use one monotonic clock domain. The manager does not persist records, capture output, restart processes after a host restart, or expose a CLI. After an OpenCloud restart, any surviving child-process handling remains the responsibility of the host service; this registry does not attempt unsafe PID-based recovery.
+
+
+## Bounded output capture
+
+The POSIX process backend redirects both stdout and stderr into one nonblocking pipe. The manager drains this stream during refresh and retains at most 4 KiB per record. Additional bytes are discarded and set `output_truncated`; memory use is therefore bounded independently of child output volume. Output is combined rather than separated by stream. The caller must refresh running workloads regularly to prevent the child from blocking on a full pipe. The Windows backend does not yet support output capture.
+
+## CLI and persistence status
+
+Workload metadata is not yet persisted, and the manager currently exists only in the lifetime of its owning process. A safe multi-command CLI requires a long-lived supervisor that owns child processes and exposes an authenticated local control socket; persisting raw PIDs and later signaling them is unsafe because PIDs can be reused and a restarted process cannot reliably reap children it did not create. CLI submit/start/stop/inspect/logs/list commands are deferred until that supervisor and its access-control boundary are implemented.
