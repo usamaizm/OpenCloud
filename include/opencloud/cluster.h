@@ -17,6 +17,8 @@ extern "C" {
 #define OPENCLOUD_MESSAGE_CLUSTER_JOIN 0x0101U
 #define OPENCLOUD_MESSAGE_CLUSTER_HEARTBEAT 0x0102U
 #define OPENCLOUD_MESSAGE_CLUSTER_LEAVE 0x0103U
+#define OPENCLOUD_MESSAGE_CLUSTER_INVENTORY 0x0104U
+#define OPENCLOUD_CLUSTER_INVENTORY_PAYLOAD_SIZE 300U
 
 typedef enum opencloud_cluster_peer_state {
     OPENCLOUD_CLUSTER_PEER_UNUSED = 0,
@@ -40,6 +42,10 @@ typedef struct opencloud_cluster_peer {
     char node_id[OPENCLOUD_CLUSTER_NODE_ID_SIZE];
     char fingerprint[OPENCLOUD_CLUSTER_FINGERPRINT_SIZE];
     uint64_t last_seen_seconds;
+    uint32_t logical_cpu_count;
+    uint64_t memory_bytes;
+    char operating_system[64];
+    char architecture[64];
     opencloud_cluster_peer_state state;
 } opencloud_cluster_peer;
 
@@ -47,6 +53,15 @@ typedef struct opencloud_cluster {
     opencloud_cluster_peer peers[OPENCLOUD_CLUSTER_MAX_PEERS];
     size_t peer_count;
 } opencloud_cluster;
+
+typedef struct opencloud_cluster_inventory {
+    char node_id[OPENCLOUD_CLUSTER_NODE_ID_SIZE];
+    char fingerprint[OPENCLOUD_CLUSTER_FINGERPRINT_SIZE];
+    char operating_system[64];
+    char architecture[64];
+    uint32_t logical_cpu_count;
+    uint64_t memory_bytes;
+} opencloud_cluster_inventory;
 
 typedef struct opencloud_cluster_event {
     uint16_t message_type;
@@ -72,6 +87,17 @@ void opencloud_cluster_expire(opencloud_cluster *cluster, uint64_t now_seconds,
                               uint64_t heartbeat_timeout_seconds);
 const opencloud_cluster_peer *opencloud_cluster_find(
     const opencloud_cluster *cluster, const char *node_id);
+opencloud_cluster_result opencloud_cluster_inventory_apply(
+    opencloud_cluster *cluster, const opencloud_cluster_inventory *inventory,
+    const char *authenticated_peer_fingerprint);
+opencloud_cluster_result opencloud_cluster_inventory_encode(
+    const opencloud_cluster_inventory *inventory, unsigned char *output,
+    size_t output_size);
+opencloud_cluster_result opencloud_cluster_inventory_decode(
+    const unsigned char *payload, size_t payload_length,
+    opencloud_cluster_inventory *inventory);
+opencloud_cluster_result opencloud_cluster_inventory_send(
+    opencloud_tls_channel *channel, const opencloud_cluster_inventory *inventory);
 
 /* Fixed-width, NUL-padded payload helpers; no dynamic allocation. */
 opencloud_cluster_result opencloud_cluster_event_encode(
