@@ -2,7 +2,7 @@
 
 OpenCloud workload specifications are versioned, fixed-size C structures. Version 1 identifies a workload, an absolute executable path, an optional absolute working directory, an argument vector, and optional CPU-time and address-space limits. Validation rejects unsupported versions, unterminated fields, relative executable paths, invalid working directories, and excessive argument counts.
 
-The POSIX backend starts the executable directly with `execve`; it never constructs a shell command and does not invoke `sh`, `cmd.exe`, or PowerShell. The child receives a small fixed environment (`PATH=/usr/bin:/bin`, `LANG=C`). Core dumps are disabled. Optional CPU-time and virtual-address-space limits are applied with `setrlimit`; a zero limit means no limit is applied.
+The POSIX backend starts the executable directly with `execve`; it never constructs a shell command and does not invoke `sh`, `cmd.exe`, or PowerShell. The child inherits stdin, while stdout and stderr are merged into a nonblocking capture pipe. It receives a small fixed environment (`PATH=/usr/bin:/bin`, `LANG=C`). Core dumps are disabled. Optional CPU-time and virtual-address-space limits are applied with `setrlimit`; a zero limit means no limit is applied.
 
 ## Supervisor and CLI
 
