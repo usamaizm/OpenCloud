@@ -20,21 +20,23 @@ add_library(opencloud_core STATIC
     src/core/agent.c
     src/core/identity.c
     src/network/transport.c
+    src/network/tcp.c
+    src/network/protocol.c
     src/platform/platform.c
 )
-target_include_directories(opencloud_core
-    PUBLIC
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+target_include_directories(opencloud_core PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
 )
 target_compile_features(opencloud_core PUBLIC c_std_17)
 target_link_libraries(opencloud_core PUBLIC OpenSSL::Crypto OpenSSL::SSL)
+if(WIN32)
+    target_link_libraries(opencloud_core PUBLIC ws2_32)
+endif()
 
 if(MSVC)
     target_compile_options(opencloud_core PRIVATE /W4)
 else()
-    target_compile_options(opencloud_core PRIVATE
-        -Wall -Wextra -Wpedantic -Wconversion -Wshadow
-    )
+    target_compile_options(opencloud_core PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
 endif()
 
 add_executable(opencloud cli/main.c)
@@ -44,6 +46,12 @@ if(BUILD_TESTING)
     add_executable(opencloud_core_tests tests/test_core.c)
     target_link_libraries(opencloud_core_tests PRIVATE opencloud_core)
     add_test(NAME opencloud_core_tests COMMAND opencloud_core_tests)
+    if(NOT WIN32)
+        find_package(Threads REQUIRED)
+        add_executable(opencloud_transport_tests tests/test_transport.c)
+        target_link_libraries(opencloud_transport_tests PRIVATE opencloud_core Threads::Threads)
+        add_test(NAME opencloud_transport_tests COMMAND opencloud_transport_tests)
+    endif()
 endif()
 
 install(TARGETS opencloud RUNTIME DESTINATION bin)
