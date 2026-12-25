@@ -4,7 +4,7 @@
 
 OpenCloud aims to make cloud infrastructure as approachable as running a local application: deploy it on one machine, then connect more machines and execution environments into a coordinated platform.
 
-> **Project status:** Early implementation. The repository contains a C17 local node core, authenticated multi-peer coordinator/agent networking, inventory persistence, and an initial versioned workload specification with a POSIX local process backend. Windows workload execution, remote workload control, scheduling, strong workload isolation, hypervisor integration, and bare-metal boot support are not implemented. OpenCloud is not production-ready.
+> **Project status:** Early implementation. The repository contains a C17 local node core, authenticated multi-peer coordinator/agent networking, inventory persistence, and an initial versioned workload specification, POSIX local process backend, and bounded in-memory workload lifecycle manager. Windows workload execution, remote workload control, scheduling, strong workload isolation, hypervisor integration, and bare-metal boot support are not implemented. OpenCloud is not production-ready.
 
 ## Vision
 
@@ -108,4 +108,4 @@ OpenCloud includes a multi-peer coordinator and reconnecting agents. The coordin
 
 ### Initial local workload execution
 
-Version-1 workload specifications validate absolute executable paths and argument vectors. The POSIX backend launches directly with `execve` (no shell), supports basic CPU-time and virtual-address-space limits, and exposes poll/stop lifecycle calls. This is not a sandbox: workloads inherit the OpenCloud process's OS permissions and standard streams. The Windows backend is explicitly unsupported for now. See [Workload Execution](docs/WORKLOADS.md).
+Version-1 workload specifications validate absolute executable paths and argument vectors. The POSIX backend launches directly with `execve` (no shell), supports basic CPU-time and virtual-address-space limits, and exposes poll/stop lifecycle calls. This is not a sandbox: workloads inherit the OpenCloud process's OS permissions and standard streams. A bounded in-memory manager adds submit/start/stop/refresh/inspect lifecycle operations; metadata persistence, log capture, remote control, and a Windows backend remain future work. See [Workload Execution](docs/WORKLOADS.md).
