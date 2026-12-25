@@ -111,6 +111,23 @@ static int save_state(const char *path, const opencloud_workload_manager *manage
         fsync(fd) == 0) result = 0;
     if (close(fd) != 0) result = -1;
     if (result == 0 && rename(temporary, path) != 0) result = -1;
+    if (result == 0) {
+        char parent[4096];
+        char *slash;
+        int directory_fd;
+        size_t path_length = strlen(path);
+        if (path_length >= sizeof(parent)) result = -1;
+        else {
+            (void)memcpy(parent, path, path_length + 1U);
+            slash = strrchr(parent, '/');
+            if (slash == NULL) (void)strcpy(parent, ".");
+            else if (slash == parent) slash[1] = '\\0';
+            else *slash = '\\0';
+            directory_fd = open(parent, O_RDONLY);
+            if (directory_fd < 0 || fsync(directory_fd) != 0) result = -1;
+            if (directory_fd >= 0) close(directory_fd);
+        }
+    }
     if (result != 0) (void)unlink(temporary);
 done:
     free(records);
@@ -386,6 +403,16 @@ int opencloud_workload_supervisor_run(
                 close(listener); (void)unlink(socket_path); close(lock_fd); return 1;
             }
             dirty = 0;
+        }
+    }
+    {
+        size_t i;
+        for (i = 0U; i < manager.count; ++i) {
+            opencloud_workload_record *record = &manager.records[i];
+            if (record->state == OPENCLOUD_WORKLOAD_STATE_RUNNING) {
+                (void)opencloud_workload_manager_stop(
+                    &manager, record->spec.workload_id, monotonic_seconds());
+            }
         }
     }
     close(listener);
