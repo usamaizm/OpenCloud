@@ -11,3 +11,10 @@ The caller owns the process handle and must initialize it to `{0, 0}` before fir
 This is a local hosted-process primitive, not a container or VM sandbox. It does not change UID/GID, create namespaces, apply cgroups, configure seccomp, restrict filesystem or network access, capture logs, or provide a complete resource-isolation boundary. CPU-time and address-space rlimits are best-effort process limits and are not equivalent to scheduler CPU quotas or resident-memory limits. Workloads run with the OpenCloud process's OS permissions; run the agent as a dedicated unprivileged account and do not expose this primitive to untrusted callers.
 
 The workload contract is portable, but the Windows backend currently returns an explicit unsupported result. A native CreateProcess implementation with safe Windows argument quoting and job-object limits is future work. There is no remote workload-control protocol, scheduler, persistence, restart policy, or CLI workload management yet. Never treat a workload ID as authorization.
+
+
+## Workload manager (initial lifecycle layer)
+
+The workload manager provides a fixed-capacity, in-memory registry of up to 64 submitted workload specifications. Workload IDs are unique within one manager lifetime. The API supports submit, start, refresh (poll), stop, and inspect-by-ID. Records expose accepted, running, exited, failed, and stopped states plus caller-supplied monotonic timestamps and exit codes.
+
+The manager is single-owner and is not internally synchronized; the embedding service must serialize calls. Records are retained until the manager is reinitialized, so capacity is not reclaimed automatically. Timestamps are supplied by the caller and must use one monotonic clock domain. The manager does not persist records, capture output, restart processes after a host restart, or expose a CLI. After an OpenCloud restart, any surviving child-process handling remains the responsibility of the host service; this registry does not attempt unsafe PID-based recovery.
