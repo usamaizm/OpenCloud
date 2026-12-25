@@ -168,7 +168,7 @@ static void print_usage(const char *program)
     (void)printf("  %s identity fingerprint --dir DIR\n", program);
     (void)printf("  %s cluster approve --trust FILE --id ID --fingerprint SHA256\n", program);
     (void)printf("  %s cluster list --trust FILE\n", program);
-    (void)printf("  %s cluster serve --trust FILE --trust-bundle PEM --identity-dir DIR --port PORT [--bind HOST] [--timeout SEC]\n", program);
+    (void)printf("  %s cluster serve --trust FILE --trust-bundle PEM --inventory FILE --identity-dir DIR --port PORT [--bind HOST] [--timeout SEC]\n", program);
     (void)printf("  %s cluster join --identity-dir DIR --id ID --host HOST --port PORT --coordinator-cert FILE --coordinator-fingerprint SHA256 [--interval SEC]\n", program);
 }
 
