@@ -4,6 +4,7 @@
 
 #include <signal.h>
 #include <stdio.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -194,7 +195,11 @@ static int cluster_approve_command(const char *trust_path, const char *node_id,
             (void)fprintf(stderr, "Trust registry is invalid; refusing to replace it.\n");
             return 1;
         }
-    } else opencloud_cluster_init(&cluster);
+    } else if (errno == ENOENT) opencloud_cluster_init(&cluster);
+    else {
+        (void)fprintf(stderr, "Cannot access trust registry; refusing to initialize a new one.\\n");
+        return 1;
+    }
     if (opencloud_cluster_approve_peer(&cluster, node_id, fingerprint) != OPENCLOUD_CLUSTER_OK) {
         (void)fprintf(stderr, "Peer approval failed. Check node ID, fingerprint, and capacity.\n");
         return 1;
