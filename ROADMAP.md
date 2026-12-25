@@ -16,7 +16,9 @@ A checkbox is complete only when code and tests support the claim. Platform supp
 
 ## Stage 1 — Reliable native node
 
-- [ ] Stable machine-generated node identity and secure credential storage.
+- [x] Ed25519 node keypair and self-signed X.509 certificate provisioning.
+- [x] SHA-256 certificate fingerprint and key/certificate consistency check.
+- [ ] OS-enforced private-key ACLs on all supported platforms and encrypted/keychain-backed storage.
 - [ ] Configuration directory discovery and service-account permissions.
 - [ ] Structured logging, log levels, and diagnostic output.
 - [ ] Service installation, startup, restart policy, and graceful shutdown.
@@ -26,8 +28,8 @@ A checkbox is complete only when code and tests support the claim. Platform supp
 
 ## Stage 2 — Secure distributed agent
 
-- [ ] Authenticated enrollment, identity rotation, and revocation.
-- [ ] Versioned, authenticated, encrypted control protocol.
+- [ ] Authenticated peer enrollment, explicit trust pinning workflow, identity rotation, and revocation.
+- [ ] Mutual-TLS transport with pinned peer identities and a versioned control protocol.
 - [ ] Remote heartbeat and inventory reporting.
 - [ ] Offline behavior, retry/backoff, and replay protection.
 - [ ] Privilege separation and audit events.
