@@ -74,6 +74,9 @@ static X509 *make_certificate(EVP_PKEY *key, const char *node_id)
 {
     X509 *certificate = X509_new();
     X509_NAME *subject;
+    X509V3_CTX extension_context;
+    X509_EXTENSION *basic_constraints = NULL;
+    X509_EXTENSION *key_usage = NULL;
     if (certificate == NULL) return NULL;
     if (X509_set_version(certificate, 2L) != 1 ||
         ASN1_INTEGER_set(X509_get_serialNumber(certificate), 1L) != 1 ||
@@ -84,14 +87,26 @@ static X509 *make_certificate(EVP_PKEY *key, const char *node_id)
         return NULL;
     }
     subject = X509_get_subject_name(certificate);
-    if (subject == NULL ||
+    X509V3_set_ctx(&extension_context, certificate, certificate, NULL, NULL, 0);
+    basic_constraints = X509V3_EXT_conf_nid(NULL, &extension_context,
+        NID_basic_constraints, "critical,CA:TRUE");
+    key_usage = X509V3_EXT_conf_nid(NULL, &extension_context,
+        NID_key_usage, "critical,digitalSignature,keyCertSign");
+    if (basic_constraints == NULL || key_usage == NULL ||
+        X509_add_ext(certificate, basic_constraints, -1) != 1 ||
+        X509_add_ext(certificate, key_usage, -1) != 1 ||
+        subject == NULL ||
         X509_NAME_add_entry_by_txt(subject, "CN", MBSTRING_ASC,
             (const unsigned char *)node_id, -1, -1, 0) != 1 ||
         X509_set_issuer_name(certificate, subject) != 1 ||
         X509_sign(certificate, key, NULL) <= 0) {
+        X509_EXTENSION_free(basic_constraints);
+        X509_EXTENSION_free(key_usage);
         X509_free(certificate);
         return NULL;
     }
+    X509_EXTENSION_free(basic_constraints);
+    X509_EXTENSION_free(key_usage);
     return certificate;
 }
 
