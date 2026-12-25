@@ -1,6 +1,6 @@
 # Mutual-TLS Node Transport and Protocol
 
-**Status:** The repository now provides a blocking TCP socket helper, a TLS 1.3 mutual-authentication channel, and a bounded version-1 message framing layer. A POSIX integration test connects two local TLS peers and exchanges a framed message. The cluster membership state machine is a separate library component with unit coverage.
+**Status:** The repository now provides a blocking TCP socket helper, a TLS 1.3 mutual-authentication channel, and a bounded version-1 message framing layer. POSIX integration tests cover multi-certificate TLS trust bundles and a live coordinator with two concurrent worker agents. Cluster unit tests cover membership, inventory validation, and persistent snapshots.
 
 ## TCP sockets
 
@@ -46,7 +46,7 @@ Payloads are limited to 1 MiB. `opencloud_protocol_receive()` writes into a call
 
 ## Tests
 
-On POSIX systems, CTest runs `opencloud_transport_tests`, which creates independent identities, builds a PEM bundle containing multiple trusted client certificates, connects a local TCP client to a loopback listener, completes mutual TLS authentication using the bundle, and exchanges a framed message. The Windows CI job builds the portable TCP layer; the socketpair integration test is currently POSIX-only.
+On POSIX systems, CTest runs `opencloud_transport_tests` to validate multi-certificate TLS trust bundles and `opencloud_cluster_service_tests` to start a coordinator plus two concurrent agents, verify JOIN/heartbeat processing, and reload their persisted inventories. The Windows CI job builds the portable TCP and threaded coordinator code; these end-to-end integration tests are currently POSIX-only.
 
 ## Remaining limitations
 
