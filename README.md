@@ -4,7 +4,7 @@
 
 OpenCloud aims to make cloud infrastructure as approachable as running a local application: deploy it on one machine, then connect more machines and execution environments into a coordinated platform.
 
-> **Project status:** Early implementation / foundation stage. The repository contains a C17 local node core, file-based non-secret configuration, host resource discovery, a foreground local heartbeat loop, and Ed25519 node identity provisioning. It is not yet a remote cluster agent or production daemon. A TLS 1.3 mutual-authentication channel primitive is implemented over caller-provided TCP sockets. Automatic peer enrollment, a running cluster daemon, workload orchestration, hypervisor integration, and bare-metal boot support are not implemented. TCP/TLS framing primitives and an initial in-memory, explicitly approved membership state machine are available. OpenCloud is not production-ready.
+> **Project status:** Early implementation. The repository contains a C17 local node core, authenticated multi-peer coordinator/agent networking, inventory persistence, and an initial versioned workload specification with a POSIX local process backend. Windows workload execution, remote workload control, scheduling, strong workload isolation, hypervisor integration, and bare-metal boot support are not implemented. OpenCloud is not production-ready.
 
 ## Vision
 
@@ -104,3 +104,8 @@ The library defines approved-peer JOIN, HEARTBEAT, LEAVE, and INVENTORY messages
 ### Running a first two-node cluster (development)
 
 OpenCloud includes a multi-peer coordinator and reconnecting agents. The coordinator authenticates workers using a PEM bundle of approved certificates, dispatches up to 64 peer sessions concurrently, monitors heartbeat leases, and persists validated inventory snapshots. See [Node Transport](docs/NODE_TRANSPORT.md). A POSIX integration test exercises two simultaneous worker sessions and verifies inventory persistence. This remains a development control plane without role-based authorization, replay protection, automatic enrollment, or failover.
+
+
+### Initial local workload execution
+
+Version-1 workload specifications validate absolute executable paths and argument vectors. The POSIX backend launches directly with `execve` (no shell), supports basic CPU-time and virtual-address-space limits, and exposes poll/stop lifecycle calls. This is not a sandbox: workloads inherit the OpenCloud process's OS permissions and standard streams. The Windows backend is explicitly unsupported for now. See [Workload Execution](docs/WORKLOADS.md).
