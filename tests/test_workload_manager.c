@@ -66,6 +66,25 @@ int main(void)
     assert(memcmp(record->output, "captured-output", record->output_size) == 0);
     assert(record->output_truncated == 0);
 
+    opencloud_workload_spec_init(&spec);
+    (void)snprintf(spec.workload_id, sizeof(spec.workload_id), "managed-truncated");
+    (void)snprintf(spec.executable, sizeof(spec.executable), "/usr/bin/head");
+    spec.argument_count = 3U;
+    (void)snprintf(spec.arguments[0], sizeof(spec.arguments[0]), "-c");
+    (void)snprintf(spec.arguments[1], sizeof(spec.arguments[1]), "8192");
+    (void)snprintf(spec.arguments[2], sizeof(spec.arguments[2]), "/dev/zero");
+    assert(opencloud_workload_manager_submit(&manager, &spec, 400U) == OPENCLOUD_WORKLOAD_MANAGER_OK);
+    assert(opencloud_workload_manager_start(&manager, "managed-truncated", 401U) == OPENCLOUD_WORKLOAD_MANAGER_OK);
+    for (attempts = 0U; attempts < 100U; ++attempts) {
+        assert(opencloud_workload_manager_refresh(&manager, "managed-truncated", 402U + attempts) == OPENCLOUD_WORKLOAD_MANAGER_OK);
+        record = opencloud_workload_manager_find(&manager, "managed-truncated");
+        if (record->state == OPENCLOUD_WORKLOAD_STATE_EXITED) break;
+        (void)nanosleep(&delay, NULL);
+    }
+    assert(record != NULL && record->state == OPENCLOUD_WORKLOAD_STATE_EXITED);
+    assert(record->output_size == OPENCLOUD_WORKLOAD_OUTPUT_CAPACITY);
+    assert(record->output_truncated == 1);
+
     (void)puts("OpenCloud workload manager tests passed.");
     return 0;
 }
