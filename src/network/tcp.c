@@ -230,6 +230,16 @@ opencloud_tcp_result opencloud_tcp_connect(const char *host, const char *service
     return result;
 }
 
+void opencloud_tcp_interrupt(opencloud_socket socket_handle)
+{
+    if (socket_handle == OPENCLOUD_INVALID_SOCKET) return;
+#if defined(_WIN32)
+    (void)shutdown(to_native_socket(socket_handle), SD_BOTH);
+#else
+    (void)shutdown(to_native_socket(socket_handle), SHUT_RDWR);
+#endif
+}
+
 void opencloud_tcp_close(opencloud_socket socket_handle)
 {
     if (socket_handle == OPENCLOUD_INVALID_SOCKET) return;
