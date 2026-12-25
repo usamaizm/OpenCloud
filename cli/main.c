@@ -168,7 +168,7 @@ static void print_usage(const char *program)
     (void)printf("  %s identity fingerprint --dir DIR\n", program);
     (void)printf("  %s cluster approve --trust FILE --id ID --fingerprint SHA256\n", program);
     (void)printf("  %s cluster list --trust FILE\n", program);
-    (void)printf("  %s cluster serve --trust FILE --identity-dir DIR --peer-id ID --peer-cert FILE --peer-fingerprint SHA256 --port PORT [--bind HOST] [--timeout SEC]\n", program);
+    (void)printf("  %s cluster serve --trust FILE --trust-bundle PEM --identity-dir DIR --port PORT [--bind HOST] [--timeout SEC]\n", program);
     (void)printf("  %s cluster join --identity-dir DIR --id ID --host HOST --port PORT --coordinator-cert FILE --coordinator-fingerprint SHA256 [--interval SEC]\n", program);
 }
 
@@ -229,28 +229,26 @@ static int run_cluster_serve(int argc, char **argv)
 {
     const char *trust = option_value(argc, argv, "--trust");
     const char *identity = option_value(argc, argv, "--identity-dir");
-    const char *peer_id = option_value(argc, argv, "--peer-id");
-    const char *peer_cert = option_value(argc, argv, "--peer-cert");
-    const char *peer_fp = option_value(argc, argv, "--peer-fingerprint");
+    const char *bundle = option_value(argc, argv, "--trust-bundle");
     const char *port = option_value(argc, argv, "--port");
     const char *bind_option = option_value(argc, argv, "--bind");
     const char *bind_host = bind_option != NULL ? bind_option : "127.0.0.1";
     const char *timeout_text = option_value(argc, argv, "--timeout");
     unsigned long timeout = 90UL;
     char *end = NULL;
-    if (trust == NULL || identity == NULL || peer_id == NULL || peer_cert == NULL ||
-        peer_fp == NULL || port == NULL) return 2;
+    if (trust == NULL || identity == NULL || bundle == NULL || port == NULL) return 2;
     if (timeout_text != NULL) {
         timeout = strtoul(timeout_text, &end, 10);
-        if (end == timeout_text || *end != '\0' || timeout == 0UL || timeout > 86400UL) return 2;
+        if (end == timeout_text || *end != '\0' || timeout == 0UL || timeout > 86400UL)
+            return 2;
     }
     keep_running = 1;
     (void)signal(SIGINT, handle_signal);
 #ifdef SIGTERM
     (void)signal(SIGTERM, handle_signal);
 #endif
-    return opencloud_cluster_serve_peer(bind_host, port, identity, trust, peer_id,
-        peer_cert, peer_fp, (uint64_t)timeout, should_continue, NULL);
+    return opencloud_cluster_serve(bind_host, port, identity, trust, bundle,
+        (uint64_t)timeout, should_continue, NULL);
 }
 
 static int run_cluster_join(int argc, char **argv)
