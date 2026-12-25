@@ -170,11 +170,11 @@ static void print_usage(const char *program)
     (void)printf("  %s cluster approve --trust FILE --id ID --fingerprint SHA256\n", program);
     (void)printf("  %s cluster list --trust FILE\n", program);
     (void)printf("  %s cluster serve --trust FILE --trust-bundle PEM --inventory FILE --identity-dir DIR --port PORT [--bind HOST] [--timeout SEC]\n", program);
-    (void)printf("  %s cluster join --identity-dir DIR --id ID --host HOST --port PORT --coordinator-cert FILE --coordinator-fingerprint SHA256 [--interval SEC]\\n", program);
-    (void)printf("  %s workload supervisor --socket PATH --state FILE\\n", program);
-    (void)printf("  %s workload submit --socket PATH --id ID --exec ABSOLUTE_PATH [--workdir DIR] [--arg ARG]... [--cpu SEC] [--memory BYTES]\\n", program);
-    (void)printf("  %s workload start|stop|inspect|logs --socket PATH ID\\n", program);
-    (void)printf("  %s workload list --socket PATH\\n", program);
+    (void)printf("  %s cluster join --identity-dir DIR --id ID --host HOST --port PORT --coordinator-cert FILE --coordinator-fingerprint SHA256 [--interval SEC]\n", program);
+    (void)printf("  %s workload supervisor --socket PATH --state FILE\n", program);
+    (void)printf("  %s workload submit --socket PATH --id ID --exec ABSOLUTE_PATH [--workdir DIR] [--arg ARG]... [--cpu SEC] [--memory BYTES]\n", program);
+    (void)printf("  %s workload start|stop|inspect|logs --socket PATH ID\n", program);
+    (void)printf("  %s workload list --socket PATH\n", program);
 }
 
 static const char *option_value(int argc, char **argv, const char *option)
@@ -295,7 +295,7 @@ static void workload_rpc_init(opencloud_workload_rpc_request *request,
 
 static int workload_print_record(const opencloud_workload_record *record, int logs)
 {
-    (void)printf("id=%s state=%s exit_code=%d submitted=%llu started=%llu finished=%llu output_bytes=%llu truncated=%s\\n",
+    (void)printf("id=%s state=%s exit_code=%d submitted=%llu started=%llu finished=%llu output_bytes=%llu truncated=%s\n",
         record->spec.workload_id, opencloud_workload_state_name(record->state),
         record->exit_code, (unsigned long long)record->submitted_at,
         (unsigned long long)record->started_at, (unsigned long long)record->finished_at,
@@ -303,7 +303,7 @@ static int workload_print_record(const opencloud_workload_record *record, int lo
         record->output_truncated ? "yes" : "no");
     if (logs && record->output_size != 0U) {
         (void)fwrite(record->output, 1U, record->output_size, stdout);
-        if (record->output[record->output_size - 1U] != '\\n') (void)putchar('\\n');
+        if (record->output[record->output_size - 1U] != '\n') (void)putchar('\n');
     }
     return 0;
 }
@@ -384,18 +384,18 @@ static int run_workload_command(int argc, char **argv)
     response = (opencloud_workload_rpc_response *)calloc(1U, sizeof(*response));
     if (response == NULL) return 1;
     if (opencloud_workload_client_call(socket_path, &request, response) != 0) {
-        (void)fprintf(stderr, "Cannot communicate with workload supervisor at %s\\n", socket_path);
+        (void)fprintf(stderr, "Cannot communicate with workload supervisor at %s\n", socket_path);
         free(response); return 1;
     }
     if (response->result != OPENCLOUD_WORKLOAD_MANAGER_OK) {
-        (void)fprintf(stderr, "Workload request failed: %s\\n",
+        (void)fprintf(stderr, "Workload request failed: %s\n",
             opencloud_workload_manager_result_name((opencloud_workload_manager_result)response->result));
         free(response); return 1;
     }
     for (i = 0; i < (int)response->record_count; ++i)
         (void)workload_print_record(&response->records[i], operation == OPENCLOUD_WORKLOAD_RPC_LOGS);
     if (operation == OPENCLOUD_WORKLOAD_RPC_SUBMIT)
-        (void)printf("Workload accepted: %s\\n", request.spec.workload_id);
+        (void)printf("Workload accepted: %s\n", request.spec.workload_id);
     free(response);
     return 0;
 }
