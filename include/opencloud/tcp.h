@@ -36,6 +36,8 @@ opencloud_tcp_result opencloud_tcp_set_io_timeout(opencloud_socket socket_handle
 uint16_t opencloud_tcp_bound_port(opencloud_socket listener);
 opencloud_tcp_result opencloud_tcp_connect(const char *host, const char *service,
                                             opencloud_socket *connection);
+void opencloud_tcp_interrupt(opencloud_socket socket_handle);
+/* Interrupts blocking I/O without releasing the caller-owned socket. */
 void opencloud_tcp_close(opencloud_socket socket_handle);
 const char *opencloud_tcp_result_name(opencloud_tcp_result result);
 
