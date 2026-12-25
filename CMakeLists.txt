@@ -61,6 +61,12 @@ if(BUILD_TESTING)
         target_link_libraries(opencloud_transport_tests PRIVATE opencloud_core Threads::Threads)
         target_compile_options(opencloud_transport_tests PRIVATE -UNDEBUG)
         add_test(NAME opencloud_transport_tests COMMAND opencloud_transport_tests)
+
+        add_executable(opencloud_cluster_service_tests tests/test_cluster_service.c)
+        target_link_libraries(opencloud_cluster_service_tests PRIVATE opencloud_core Threads::Threads)
+        target_compile_options(opencloud_cluster_service_tests PRIVATE -UNDEBUG)
+        add_test(NAME opencloud_cluster_service_tests COMMAND opencloud_cluster_service_tests)
+        set_tests_properties(opencloud_cluster_service_tests PROPERTIES TIMEOUT 30)
     endif()
 endif()
 
