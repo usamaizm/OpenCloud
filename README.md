@@ -4,7 +4,7 @@
 
 OpenCloud aims to make cloud infrastructure as approachable as running a local application: deploy it on one machine, then connect more machines and execution environments into a coordinated platform.
 
-> **Project status:** Early foundation / design stage. The architecture and roadmap describe intended direction, not completed functionality. OpenCloud is not yet production-ready.
+> **Project status:** Early implementation / foundation stage. The current code is a small C17 starter executable and platform-identification library. Cluster management, workload orchestration, hypervisor integration, and bare-metal boot support are not implemented. OpenCloud is not production-ready.
 
 ## Vision
 
@@ -19,6 +19,36 @@ OpenCloud is intended to run:
 - On suitable embedded and edge devices.
 
 It should also be able to manage workloads across different backends, subject to each node's capabilities and permissions. The environment OpenCloud runs on is distinct from the workloads it manages.
+
+## Implementation
+
+The initial implementation uses **C17** with **CMake** and **CTest**. The first code milestone is a portable local executable that reports its version and compile-time platform information.
+
+- C17 is the language baseline; C23 may be evaluated later.
+- GCC and Clang are initial compiler targets; MSVC compatibility is planned.
+- The portable core is kept separate from platform-specific code.
+- The initial core has no third-party runtime dependencies.
+- Hosted native execution is the first profile. Freestanding bare-metal support requires a separate runtime, startup, memory, driver, and recovery design.
+
+## Build from source
+
+Requirements: CMake 3.16 or newer and a C17-capable compiler (GCC or Clang).
+
+```sh
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+Run the executable:
+
+```sh
+./build/opencloud --help
+./build/opencloud --version
+./build/opencloud status
+```
+
+On Windows, run the generated `opencloud.exe` from the selected CMake build directory.
 
 ## Design principles
 
@@ -45,9 +75,10 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) and [DEPLOYMENT_MODEL.md](DEPLOYMENT_MODE
 
 ## Roadmap
 
-- [ ] Define the portable node, capability, and adapter contracts.
-- [ ] Select the first OS and CPU architecture support target.
-- [ ] Build a minimal native node service and CLI.
+- [x] C17 starter, CMake build, and initial tests.
+- [ ] Define portable node capability and adapter contracts.
+- [ ] Select and validate the first supported OS and CPU architecture.
+- [ ] Build a native node service and CLI.
 - [ ] Package the supported service as a container.
 - [ ] Add local workload lifecycle management.
 - [ ] Add secure node enrollment and remote management.
