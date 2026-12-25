@@ -154,7 +154,7 @@ opencloud_tcp_result opencloud_tcp_accept_timeout(opencloud_socket listener,
     if (listener == OPENCLOUD_INVALID_SOCKET || client == NULL)
         return OPENCLOUD_TCP_ERROR_ARGUMENT;
     FD_ZERO(&read_set);
-    FD_SET((int)listener, &read_set);
+    FD_SET(to_native_socket(listener), &read_set);
     timeout.tv_sec = (long)(timeout_ms / 1000U);
     timeout.tv_usec = (long)((timeout_ms % 1000U) * 1000U);
 #if defined(_WIN32)
