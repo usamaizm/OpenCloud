@@ -104,7 +104,7 @@ int main(void)
     assert(pthread_join(thread, NULL) == 0);
     assert(service.result == 0);
 
-    service.running = 1;
+    atomic_init(&service.running, 1);
     assert(pthread_create(&thread, NULL, service_thread, &service) == 0);
     connected = 0;
     for (attempt = 0U; attempt < 100U; ++attempt) {
@@ -125,6 +125,7 @@ int main(void)
     assert(service.result == 0);
     free(response);
     (void)unlink(state_path);
+    { char lock_path[300]; (void)snprintf(lock_path, sizeof(lock_path), "%s.lock", state_path); (void)unlink(lock_path); }
     (void)rmdir(directory);
     (void)puts("OpenCloud workload supervisor tests passed.");
     return 0;
