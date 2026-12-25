@@ -1,6 +1,8 @@
 #include "opencloud/tcp.h"
 
 #include <stddef.h>
+#include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #if defined(_WIN32)
 #include <winsock2.h>
@@ -108,6 +110,28 @@ opencloud_tcp_result opencloud_tcp_accept(opencloud_socket listener,
     if (accepted == OC_BAD_SOCKET) return OPENCLOUD_TCP_ERROR_ACCEPT;
     *client = to_public_socket(accepted);
     return OPENCLOUD_TCP_OK;
+}
+
+
+uint16_t opencloud_tcp_bound_port(opencloud_socket listener)
+{
+    struct sockaddr_storage address;
+#if defined(_WIN32)
+    int address_length = (int)sizeof(address);
+#else
+    socklen_t address_length = (socklen_t)sizeof(address);
+#endif
+    char service[16];
+    unsigned long port;
+    if (listener == OPENCLOUD_INVALID_SOCKET ||
+        getsockname(to_native_socket(listener), (struct sockaddr *)&address,
+                    &address_length) != 0 ||
+        getnameinfo((struct sockaddr *)&address, address_length,
+                    NULL, 0, service, (socklen_t)sizeof(service),
+                    NI_NUMERICSERV) != 0)
+        return 0U;
+    port = strtoul(service, NULL, 10);
+    return (port > 0UL && port <= 65535UL) ? (uint16_t)port : 0U;
 }
 
 opencloud_tcp_result opencloud_tcp_connect(const char *host, const char *service,
