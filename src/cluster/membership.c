@@ -319,12 +319,12 @@ opencloud_cluster_result opencloud_cluster_inventory_encode(
 {
     if (inventory == NULL || output == NULL ||
         output_size < OPENCLOUD_CLUSTER_INVENTORY_PAYLOAD_SIZE ||
-        memchr(inventory->node_id, '\\0', sizeof(inventory->node_id)) == NULL ||
-        memchr(inventory->fingerprint, '\\0', sizeof(inventory->fingerprint)) == NULL ||
-        memchr(inventory->operating_system, '\\0', sizeof(inventory->operating_system)) == NULL ||
-        memchr(inventory->architecture, '\\0', sizeof(inventory->architecture)) == NULL ||
+        memchr(inventory->node_id, '\0', sizeof(inventory->node_id)) == NULL ||
+        memchr(inventory->fingerprint, '\0', sizeof(inventory->fingerprint)) == NULL ||
+        memchr(inventory->operating_system, '\0', sizeof(inventory->operating_system)) == NULL ||
+        memchr(inventory->architecture, '\0', sizeof(inventory->architecture)) == NULL ||
         !valid_node_id(inventory->node_id) || !valid_fingerprint(inventory->fingerprint) ||
-        inventory->operating_system[0] == '\\0' || inventory->architecture[0] == '\\0')
+        inventory->operating_system[0] == '\0' || inventory->architecture[0] == '\0')
         return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
     (void)memset(output, 0, OPENCLOUD_CLUSTER_INVENTORY_PAYLOAD_SIZE);
     (void)memcpy(output, inventory->node_id, strlen(inventory->node_id));
@@ -342,10 +342,10 @@ opencloud_cluster_result opencloud_cluster_inventory_decode(
 {
     if (payload == NULL || inventory == NULL ||
         payload_length != OPENCLOUD_CLUSTER_INVENTORY_PAYLOAD_SIZE ||
-        memchr(payload, '\\0', 64U) == NULL ||
-        memchr(payload + 64U, '\\0', 96U) == NULL ||
-        memchr(payload + 160U, '\\0', 64U) == NULL ||
-        memchr(payload + 224U, '\\0', 64U) == NULL)
+        memchr(payload, '\0', 64U) == NULL ||
+        memchr(payload + 64U, '\0', 96U) == NULL ||
+        memchr(payload + 160U, '\0', 64U) == NULL ||
+        memchr(payload + 224U, '\0', 64U) == NULL)
         return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
     (void)memset(inventory, 0, sizeof(*inventory));
     (void)memcpy(inventory->node_id, payload, 64U);
@@ -355,7 +355,7 @@ opencloud_cluster_result opencloud_cluster_inventory_decode(
     inventory->logical_cpu_count = inventory_get_u32(payload + 288U);
     inventory->memory_bytes = inventory_get_u64(payload + 292U);
     if (!valid_node_id(inventory->node_id) || !valid_fingerprint(inventory->fingerprint) ||
-        inventory->operating_system[0] == '\\0' || inventory->architecture[0] == '\\0')
+        inventory->operating_system[0] == '\0' || inventory->architecture[0] == '\0')
         return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
     return OPENCLOUD_CLUSTER_OK;
 }
@@ -367,7 +367,7 @@ opencloud_cluster_result opencloud_cluster_inventory_apply(
     size_t i;
     opencloud_cluster_peer *peer = NULL;
     if (cluster == NULL || inventory == NULL || authenticated_peer_fingerprint == NULL ||
-        memchr(authenticated_peer_fingerprint, '\\0', OPENCLOUD_CLUSTER_FINGERPRINT_SIZE) == NULL)
+        memchr(authenticated_peer_fingerprint, '\0', OPENCLOUD_CLUSTER_FINGERPRINT_SIZE) == NULL)
         return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
     for (i = 0U; i < cluster->peer_count; ++i) {
         if (strcmp(cluster->peers[i].node_id, inventory->node_id) == 0) {
