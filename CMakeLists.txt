@@ -15,6 +15,8 @@ set(CMAKE_C_EXTENSIONS OFF)
 add_library(opencloud_core STATIC
     src/core/version.c
     src/core/node.c
+    src/core/config.c
+    src/core/agent.c
     src/platform/platform.c
 )
 target_include_directories(opencloud_core
@@ -31,15 +33,11 @@ else()
     )
 endif()
 
-add_executable(opencloud
-    cli/main.c
-)
+add_executable(opencloud cli/main.c)
 target_link_libraries(opencloud PRIVATE opencloud_core)
 
 if(BUILD_TESTING)
-    add_executable(opencloud_core_tests
-        tests/test_core.c
-    )
+    add_executable(opencloud_core_tests tests/test_core.c)
     target_link_libraries(opencloud_core_tests PRIVATE opencloud_core)
     add_test(NAME opencloud_core_tests COMMAND opencloud_core_tests)
 endif()
