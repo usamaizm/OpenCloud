@@ -15,7 +15,7 @@ static void close_output(opencloud_workload_process *p) { if(p->output_handle>=0
 opencloud_workload_result opencloud_workload_start(const opencloud_workload_spec *s, opencloud_workload_process *p) {
  pid_t child; int fds[2]; char *av[OPENCLOUD_WORKLOAD_MAX_ARGS+2U]; char *env[]={"PATH=/usr/bin:/bin","LANG=C",NULL}; uint32_t i; opencloud_workload_result v;
  if(!p) return OPENCLOUD_WORKLOAD_ERROR_ARGUMENT; v=opencloud_workload_validate(s); if(v!=OPENCLOUD_WORKLOAD_OK)return v;
- if(p->active) return OPENCLOUD_WORKLOAD_ERROR_ARGUMENT;
+ if(p->active) return OPENCLOUD_WORKLOAD_ERROR_ARGUMENT;\n p->output_handle=-1;
  if(pipe(fds)!=0)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
  { int flags=fcntl(fds[0],F_GETFL,0); if(flags<0||fcntl(fds[0],F_SETFL,flags|O_NONBLOCK)<0){close(fds[0]);close(fds[1]);return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;} }
  av[0]=(char*)s->executable; for(i=0;i<s->argument_count;i++)av[i+1]=(char*)s->arguments[i]; av[s->argument_count+1]=NULL;
@@ -41,7 +41,7 @@ opencloud_workload_result opencloud_workload_poll(opencloud_workload_process *p,
  p->active=0;*running=0;*code=WIFEXITED(st)?WEXITSTATUS(st):(WIFSIGNALED(st)?128+WTERMSIG(st):255);return OPENCLOUD_WORKLOAD_OK;
 }
 opencloud_workload_result opencloud_workload_stop(opencloud_workload_process *p){
- unsigned int i;int run=0,code=0;if(!p)return OPENCLOUD_WORKLOAD_ERROR_ARGUMENT;if(!p->active){close_output(p);return OPENCLOUD_WORKLOAD_OK;}
+ unsigned int i;int run=0,code=0;if(!p)return OPENCLOUD_WORKLOAD_ERROR_ARGUMENT;if(!p->active)return OPENCLOUD_WORKLOAD_OK;
  if(kill((pid_t)p->native_id,SIGTERM)!=0&&errno!=ESRCH)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
  for(i=0;i<20;i++){struct timespec d={0,50000000L};if(opencloud_workload_poll(p,&run,&code)!=OPENCLOUD_WORKLOAD_OK)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;if(!run)return OPENCLOUD_WORKLOAD_OK;(void)nanosleep(&d,NULL);}
  if(kill((pid_t)p->native_id,SIGKILL)!=0&&errno!=ESRCH)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
