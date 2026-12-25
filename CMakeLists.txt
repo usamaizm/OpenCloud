@@ -30,9 +30,9 @@ add_library(opencloud_core STATIC
     src/platform/platform.c
 )
 if(WIN32)
-    target_sources(opencloud_core PRIVATE src/runtime/process_windows.c)
+    target_sources(opencloud_core PRIVATE src/runtime/process_windows.c src/runtime/workload_service_windows.c)
 else()
-    target_sources(opencloud_core PRIVATE src/runtime/process_posix.c)
+    target_sources(opencloud_core PRIVATE src/runtime/process_posix.c src/runtime/workload_service_posix.c)
 endif()
 target_include_directories(opencloud_core PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
