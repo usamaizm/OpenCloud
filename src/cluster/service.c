@@ -14,7 +14,6 @@
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#else
 #endif
 
 static uint64_t monotonic_seconds(void)
@@ -263,12 +262,17 @@ int opencloud_cluster_serve(
         char fingerprint[OPENCLOUD_IDENTITY_FINGERPRINT_MAX];
         size_t peer_index;
         const opencloud_cluster_peer *peer = NULL;
-        if (opencloud_tcp_accept_timeout(listener, &accepted, 1000U) != OPENCLOUD_TCP_OK) {
-            oc_mutex_lock(&server.mutex);
-            opencloud_cluster_expire(&server.registry, monotonic_seconds(),
-                                     heartbeat_timeout_seconds);
-            oc_mutex_unlock(&server.mutex);
-            continue;
+        {
+            const opencloud_tcp_result accept_result =
+                opencloud_tcp_accept_timeout(listener, &accepted, 1000U);
+            if (accept_result == OPENCLOUD_TCP_TIMEOUT) {
+                oc_mutex_lock(&server.mutex);
+                opencloud_cluster_expire(&server.registry, monotonic_seconds(),
+                                         heartbeat_timeout_seconds);
+                oc_mutex_unlock(&server.mutex);
+                continue;
+            }
+            if (accept_result != OPENCLOUD_TCP_OK) break;
         }
         (void)opencloud_tcp_set_io_timeout(accepted, 2000U);
         if (opencloud_tls_channel_accept_bundle(&channel, (intptr_t)accepted,
