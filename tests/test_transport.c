@@ -12,7 +12,7 @@
 #include <unistd.h>
 
 typedef struct server_args {
-    int socket_fd;
+    opencloud_socket listener;
     const char *identity_dir;
     const char *peer_cert;
     const char *peer_fingerprint;
@@ -25,9 +25,12 @@ static void *server_main(void *opaque)
     opencloud_tls_channel channel = {0};
     opencloud_message message;
     char payload[64] = {0};
-    args->result = (int)opencloud_tls_channel_accept(
-        &channel, (intptr_t)args->socket_fd, args->identity_dir,
-        args->peer_cert, args->peer_fingerprint);
+    opencloud_socket accepted = OPENCLOUD_INVALID_SOCKET;
+    args->result = (int)opencloud_tcp_accept(args->listener, &accepted);
+    if (args->result == (int)OPENCLOUD_TCP_OK)
+        args->result = (int)opencloud_tls_channel_accept(
+            &channel, (intptr_t)accepted, args->identity_dir,
+            args->peer_cert, args->peer_fingerprint);
     if (args->result == (int)OPENCLOUD_TRANSPORT_OK) {
         args->result = (int)opencloud_protocol_receive(
             &channel, &message, payload, sizeof(payload));
@@ -37,7 +40,7 @@ static void *server_main(void *opaque)
             args->result = (int)OPENCLOUD_TRANSPORT_ERROR_PEER;
         opencloud_tls_channel_close(&channel);
     }
-    opencloud_tcp_close((opencloud_socket)args->socket_fd);
+    opencloud_tcp_close(accepted);
     return NULL;
 }
 
@@ -49,7 +52,10 @@ int main(void)
     const char *b_cert = "opencloud-tls-b/node-cert.pem";
     char a_fp[OPENCLOUD_IDENTITY_FINGERPRINT_MAX];
     char b_fp[OPENCLOUD_IDENTITY_FINGERPRINT_MAX];
-    int sockets[2];
+    opencloud_socket listener = OPENCLOUD_INVALID_SOCKET;
+    opencloud_socket connection = OPENCLOUD_INVALID_SOCKET;
+    char service[16];
+    uint16_t port;
     pthread_t server_thread;
     server_args args;
     opencloud_tls_channel client = {0};
@@ -60,21 +66,26 @@ int main(void)
     assert(opencloud_identity_create(b_dir, "test-node-b") == OPENCLOUD_IDENTITY_OK);
     assert(opencloud_identity_fingerprint(a_dir, a_fp, sizeof(a_fp)) == OPENCLOUD_IDENTITY_OK);
     assert(opencloud_identity_fingerprint(b_dir, b_fp, sizeof(b_fp)) == OPENCLOUD_IDENTITY_OK);
-    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sockets) == 0);
+    assert(opencloud_tcp_listen("127.0.0.1", "0", 4, &listener) == OPENCLOUD_TCP_OK);
+    port = opencloud_tcp_bound_port(listener);
+    assert(port != 0U);
+    (void)snprintf(service, sizeof(service), "%u", (unsigned int)port);
 
-    args.socket_fd = sockets[0];
+    args.listener = listener;
     args.identity_dir = b_dir;
     args.peer_cert = a_cert;
     args.peer_fingerprint = a_fp;
     args.result = (int)OPENCLOUD_TRANSPORT_ERROR_TLS;
     assert(pthread_create(&server_thread, NULL, server_main, &args) == 0);
 
-    assert(opencloud_tls_channel_connect(&client, (intptr_t)sockets[1],
+    assert(opencloud_tcp_connect("127.0.0.1", service, &connection) == OPENCLOUD_TCP_OK);
+    assert(opencloud_tls_channel_connect(&client, (intptr_t)connection,
         a_dir, b_cert, b_fp) == OPENCLOUD_TRANSPORT_OK);
     assert(opencloud_protocol_send(&client, 7U, "hello, node!", 12U) ==
            OPENCLOUD_TRANSPORT_OK);
     opencloud_tls_channel_close(&client);
-    opencloud_tcp_close((opencloud_socket)sockets[1]);
+    opencloud_tcp_close(connection);
+    opencloud_tcp_close(listener);
     assert(pthread_join(server_thread, NULL) == 0);
     assert(args.result == (int)OPENCLOUD_TRANSPORT_OK);
 
