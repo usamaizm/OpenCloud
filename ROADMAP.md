@@ -33,9 +33,10 @@ A checkbox is complete only when code and tests support the claim. Platform supp
 - [x] TLS 1.3 mutual-authentication channel primitive with pinned peer certificate fingerprints.
 - [x] Blocking TCP listener/client primitives and bounded versioned message framing.
 - [x] Explicitly approved peer registry with JOIN, HEARTBEAT, LEAVE, and lease-based stale detection core.
-- [ ] Persistent trust store and running network message dispatcher.
-- [ ] Remote inventory reporting.
-- [ ] Offline behavior, retry/backoff, and replay protection.
+- [x] Persistent operator-approved trust registry and running concurrent network dispatcher.
+- [x] Authenticated remote inventory reporting with persistent snapshots.
+- [x] Offline lease expiration and agent reconnect with bounded exponential backoff.
+- [ ] Replay protection and authorization roles.
 - [ ] Privilege separation and audit events.
 
 ## Stage 3 — Workloads and adapters
@@ -81,11 +82,14 @@ Do not claim universal platform support because the code compiles. Publish a tes
 - [x] Version-1 fixed-header message framing with a 1 MiB payload ceiling and caller-owned buffers.
 - [x] POSIX two-peer mutual-TLS framed-message integration test.
 - [ ] Cross-platform socket/TLS handle validation and Windows integration test.
-- [ ] Nonblocking I/O, deadlines, cancellation, reconnect, and graceful listener lifecycle.
+- [x] Timed accept, bounded TLS handshake/read waits, and graceful socket interruption.
+- [x] Agent reconnect with bounded exponential backoff.
+- [ ] Nonblocking I/O, outbound connect deadlines, cancellation tokens, and service-manager lifecycle.
 - [ ] Protocol message catalogue, version negotiation, and request correlation.
 - [x] Persistent operator-approved peer trust registry (owner-only POSIX file permissions).
 - [x] Blocking coordinator listener and agent JOIN/HEARTBEAT/LEAVE dispatcher for one configured peer.
-- [ ] Multi-peer TLS trust bundle and concurrent connection handling.
+- [x] Multi-peer TLS trust bundle and bounded concurrent connection handling (up to 64 approved peers).
 - [ ] Durable enrollment automation, authorization roles, and network service hardening.
 - [x] Authenticated one-time node inventory report (OS, architecture, CPU count, physical memory) retained in coordinator memory.
-- [ ] Persistent resource snapshots and periodic inventory refresh.
+- [x] Persistent inventory snapshots validated against approved node identities.
+- [ ] Periodic inventory refresh and resource-delta reporting.
