@@ -1,3 +1,6 @@
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include "opencloud/cluster.h"
 
 #include <string.h>
@@ -8,6 +11,7 @@
 #include <unistd.h>
 #else
 #include <sys/stat.h>
+#include <io.h>
 #endif
 
 static int copy_identity_field(char *destination, size_t capacity, const char *source)
@@ -45,9 +49,9 @@ static int valid_fingerprint(const char *value)
 static int valid_node_id(const char *value)
 {
     size_t i;
-    if (value == NULL || value[0] == '\\0' ||
+    if (value == NULL || value[0] == '\0' ||
         strlen(value) >= OPENCLOUD_CLUSTER_NODE_ID_SIZE) return 0;
-    for (i = 0U; value[i] != '\\0'; ++i) {
+    for (i = 0U; value[i] != '\0'; ++i) {
         const unsigned char c = (unsigned char)value[i];
         if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
               (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.'))
@@ -63,11 +67,12 @@ opencloud_cluster_result opencloud_cluster_trust_save(
     FILE *file;
     size_t i;
     int failed = 0;
-    if (path == NULL || path[0] == '\\0' || cluster == NULL ||
+    int path_length;
+    if (path == NULL || path[0] == '\0' || cluster == NULL ||
         cluster->peer_count > OPENCLOUD_CLUSTER_MAX_PEERS)
         return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
-    if (snprintf(temporary, sizeof(temporary), "%s.tmp", path) <= 0 ||
-        strlen(temporary) >= sizeof(temporary))
+    path_length = snprintf(temporary, sizeof(temporary), "%s.tmp", path);
+    if (path_length <= 0 || (size_t)path_length >= sizeof(temporary))
         return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
     file = fopen(temporary, "wx");
     if (file == NULL) return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
@@ -79,7 +84,7 @@ opencloud_cluster_result opencloud_cluster_trust_save(
     for (i = 0U; !failed && i < cluster->peer_count; ++i) {
         const opencloud_cluster_peer *peer = &cluster->peers[i];
         if (!valid_node_id(peer->node_id) || !valid_fingerprint(peer->fingerprint) ||
-            fprintf(file, "%s=%s\\n", peer->node_id, peer->fingerprint) < 0)
+            fprintf(file, "%s=%s\n", peer->node_id, peer->fingerprint) < 0)
             failed = 1;
     }
     if (fflush(file) != 0) failed = 1;
@@ -104,7 +109,7 @@ opencloud_cluster_result opencloud_cluster_trust_load(
     FILE *file;
     char line[OPENCLOUD_CLUSTER_NODE_ID_SIZE + OPENCLOUD_CLUSTER_FINGERPRINT_SIZE + 4U];
     opencloud_cluster loaded;
-    if (path == NULL || path[0] == '\\0' || cluster == NULL)
+    if (path == NULL || path[0] == '\0' || cluster == NULL)
         return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
     file = fopen(path, "r");
     if (file == NULL) return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
@@ -112,15 +117,15 @@ opencloud_cluster_result opencloud_cluster_trust_load(
     while (fgets(line, (int)sizeof(line), file) != NULL) {
         char *separator = strchr(line, '=');
         char *newline;
-        if (strchr(line, '\\n') == NULL && !feof(file)) {
+        if (strchr(line, '\n') == NULL && !feof(file)) {
             (void)fclose(file); return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
         }
-        newline = strchr(line, '\\n');
-        if (newline != NULL) *newline = '\\0';
+        newline = strchr(line, '\n');
+        if (newline != NULL) *newline = '\0';
         if (separator == NULL || newline == NULL) {
             (void)fclose(file); return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
         }
-        *separator = '\\0';
+        *separator = '\0';
         if (!valid_node_id(line) || !valid_fingerprint(separator + 1) ||
             opencloud_cluster_approve_peer(&loaded, line, separator + 1) !=
                 OPENCLOUD_CLUSTER_OK) {
