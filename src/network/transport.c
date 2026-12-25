@@ -1,4 +1,5 @@
 #include "opencloud/transport.h"
+#include "opencloud/identity.h"
 
 #include <limits.h>
 #include <stdio.h>
