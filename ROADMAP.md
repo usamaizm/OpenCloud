@@ -80,7 +80,7 @@ Do not claim universal platform support because the code compiles. Publish a tes
 
 - [x] Blocking IPv4/IPv6 TCP listen, accept, connect, and close primitives.
 - [x] Version-1 fixed-header message framing with a 1 MiB payload ceiling and caller-owned buffers.
-- [x] POSIX two-peer mutual-TLS framed-message integration test.
+- [x] POSIX mutual-TLS trust-bundle test and concurrent two-worker coordinator/agent integration test.
 - [ ] Cross-platform socket/TLS handle validation and Windows integration test.
 - [x] Timed accept, bounded TLS handshake/read waits, and graceful socket interruption.
 - [x] Agent reconnect with bounded exponential backoff.
