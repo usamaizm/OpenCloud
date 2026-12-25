@@ -1,5 +1,6 @@
 #include "opencloud/identity.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include <openssl/evp.h>
@@ -122,7 +123,7 @@ opencloud_identity_result opencloud_identity_create(
     if (certificate == NULL) goto cleanup;
 
     if (!write_pem_file(key_path, OC_PRIVATE_MODE, write_private_key, key)) {
-        result = OPENCLOUD_IDENTITY_ERROR_IO;
+        result = (errno == EEXIST) ? OPENCLOUD_IDENTITY_ERROR_EXISTS : OPENCLOUD_IDENTITY_ERROR_IO;
         goto cleanup;
     }
     if (!write_pem_file(cert_path, OC_PUBLIC_MODE, write_certificate, certificate)) {
