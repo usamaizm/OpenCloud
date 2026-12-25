@@ -118,6 +118,8 @@ int main(void)
     assert(service.result == 0);
 
     atomic_store(&service.running, 1);
+    request_init(&request, OPENCLOUD_WORKLOAD_RPC_INSPECT);
+    (void)snprintf(request.workload_id, sizeof(request.workload_id), "persisted-task");
     assert(pthread_create(&thread, NULL, service_thread, &service) == 0);
     connected = 0;
     for (attempt = 0U; attempt < 100U; ++attempt) {
