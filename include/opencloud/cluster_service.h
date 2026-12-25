@@ -18,7 +18,8 @@ typedef int (*opencloud_cluster_continue_fn)(void *context);
 int opencloud_cluster_serve(
     const char *bind_host, const char *service,
     const char *identity_directory, const char *trust_path,
-    const char *trusted_peer_bundle, uint64_t heartbeat_timeout_seconds,
+    const char *trusted_peer_bundle, const char *inventory_snapshot_path,
+    uint64_t heartbeat_timeout_seconds,
     opencloud_cluster_continue_fn should_continue, void *context);
 
 int opencloud_cluster_serve_peer(
