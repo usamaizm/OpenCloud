@@ -25,7 +25,8 @@ typedef enum opencloud_workload_result {
 
 /* Version 1 launches one absolute executable path with an argv vector, never a shell.
  * Zero resource limits mean "not configured"; limits are best-effort OS rlimits on POSIX.
- * The child inherits the caller's standard streams and receives a minimal fixed environment.
+ * The child inherits stdin, while stdout and stderr are merged into a nonblocking
+ * capture pipe. It receives a minimal fixed environment.
  */
 typedef struct opencloud_workload_spec {
     uint32_t version;
@@ -53,6 +54,8 @@ opencloud_workload_result opencloud_workload_poll(
     opencloud_workload_process *process, int *running, int *exit_code);
 /* Sends a graceful termination request, then force-kills after a bounded grace period. */
 opencloud_workload_result opencloud_workload_stop(opencloud_workload_process *process);
+/* Drain captured stdout/stderr without blocking. A zero-byte read may mean no
+ * data is currently available or EOF; call again after the child exits to drain EOF. */
 opencloud_workload_result opencloud_workload_read_output(opencloud_workload_process *process, void *buffer, size_t capacity, size_t *received);
 const char *opencloud_workload_result_name(opencloud_workload_result result);
 
