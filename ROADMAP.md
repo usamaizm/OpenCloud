@@ -28,8 +28,10 @@ A checkbox is complete only when code and tests support the claim. Platform supp
 
 ## Stage 2 — Secure distributed agent
 
-- [ ] Authenticated peer enrollment, explicit trust pinning workflow, identity rotation, and revocation.
-- [ ] Mutual-TLS transport with pinned peer identities and a versioned control protocol.
+- [ ] Automated peer enrollment and trust-store management; current trust is operator-provisioned by certificate and fingerprint.
+- [ ] Identity rotation and revocation.
+- [x] TLS 1.3 mutual-authentication channel primitive with pinned peer certificate fingerprints.
+- [ ] Socket listener/client management, bounded versioned message framing, and control protocol.
 - [ ] Remote heartbeat and inventory reporting.
 - [ ] Offline behavior, retry/backoff, and replay protection.
 - [ ] Privilege separation and audit events.
