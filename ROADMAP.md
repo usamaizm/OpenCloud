@@ -31,8 +31,10 @@ A checkbox is complete only when code and tests support the claim. Platform supp
 - [ ] Automated peer enrollment and trust-store management; current trust is operator-provisioned by certificate and fingerprint.
 - [ ] Identity rotation and revocation.
 - [x] TLS 1.3 mutual-authentication channel primitive with pinned peer certificate fingerprints.
-- [ ] Socket listener/client management, bounded versioned message framing, and control protocol.
-- [ ] Remote heartbeat and inventory reporting.
+- [x] Blocking TCP listener/client primitives and bounded versioned message framing.
+- [x] Explicitly approved peer registry with JOIN, HEARTBEAT, LEAVE, and lease-based stale detection core.
+- [ ] Persistent trust store and running network message dispatcher.
+- [ ] Remote inventory reporting.
 - [ ] Offline behavior, retry/backoff, and replay protection.
 - [ ] Privilege separation and audit events.
 
