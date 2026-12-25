@@ -7,6 +7,9 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(_WIN32)
+#include <openssl/applink.c>
+#endif
 
 #include "opencloud/agent.h"
 #include "opencloud/cluster.h"
