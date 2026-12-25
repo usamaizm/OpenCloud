@@ -87,7 +87,7 @@ Do not claim universal platform support because the code compiles. Publish a tes
 - [ ] Nonblocking I/O, outbound connect deadlines, cancellation tokens, and service-manager lifecycle.
 - [ ] Protocol message catalogue, version negotiation, and request correlation.
 - [x] Persistent operator-approved peer trust registry (owner-only POSIX file permissions).
-- [x] Blocking coordinator listener and agent JOIN/HEARTBEAT/LEAVE dispatcher for one configured peer.
+- [x] Concurrent coordinator dispatcher for up to 64 approved TLS peers, with JOIN/HEARTBEAT/LEAVE handling.
 - [x] Multi-peer TLS trust bundle and bounded concurrent connection handling (up to 64 approved peers).
 - [ ] Durable enrollment automation, authorization roles, and network service hardening.
 - [x] Authenticated one-time node inventory report (OS, architecture, CPU count, physical memory) retained in coordinator memory.
