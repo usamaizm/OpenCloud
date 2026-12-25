@@ -72,29 +72,9 @@ JOIN marks the approved peer ONLINE. HEARTBEAT refreshes its last-seen monotonic
 The live membership and inventory state is an in-memory fixed-capacity table (64 peers); it is not persisted, replicated, or protected by internal locks. Approved node IDs and certificate fingerprints can be persisted separately through the strict trust-registry file API. The service currently loads that trust file at startup and handles one configured peer per process. The application must serialize access, derive the authenticated fingerprint from the TLS connection configuration, and schedule expiration. The message helpers do not themselves run a network service or dispatch messages. There is no quorum, leader election, coordinator failover, or replay protection yet.
 
 
-## Running the initial coordinator/agent service
+## Coordinator operation
 
-The first runnable service supports one configured remote peer per coordinator process. The persistent trust registry can hold 64 approvals, but the TLS listener is deliberately pinned to a single peer certificate per process because the current TLS accept API takes one peer pin at handshake time.
-
-On the coordinator, create its identity, exchange certificates and fingerprints out-of-band, then approve the remote node:
-
-```sh
-opencloud identity init --dir ./coordinator-identity --id coordinator
-opencloud cluster approve --trust ./cluster-trust.db --id worker-1 --fingerprint '<worker SHA-256 fingerprint>'
-opencloud cluster serve --trust ./cluster-trust.db --identity-dir ./coordinator-identity --peer-id worker-1 --peer-cert ./worker-identity/node-cert.pem --peer-fingerprint '<worker SHA-256 fingerprint>' --bind 127.0.0.1 --port 7443
-```
-
-On the worker, trust the coordinator's public certificate and connect:
-
-```sh
-opencloud identity init --dir ./worker-identity --id worker-1
-opencloud cluster join --identity-dir ./worker-identity --id worker-1 --host 127.0.0.1 --port 7443 --coordinator-cert ./coordinator-identity/node-cert.pem --coordinator-fingerprint '<coordinator SHA-256 fingerprint>' --interval 15
-```
-
-The trust registry is a strict node-id=fingerprint text file. It is written through a temporary file and owner-only permissions on POSIX. On Windows, the current CRT permission mode is not a substitute for a restrictive NTFS ACL; secure the containing directory and file ACLs explicitly. Approval must be performed locally by an operator. The agent sends JOIN, a one-time INVENTORY report (OS, architecture, logical CPU count, and physical memory), periodic HEARTBEAT, and LEAVE on clean shutdown. The coordinator validates the TLS certificate pin and then independently checks that the message identity matches the approved registry entry before retaining the inventory in its in-memory peer record.
-
-The coordinator defaults to binding 127.0.0.1; use --bind with an explicit interface address to expose it beyond loopback. Inventory uses a fixed 300-byte version-1 payload. The single-peer example above is superseded by the multi-peer coordinator section below; use the new trust-bundle command when operating more than one worker.
-
+The earlier single-peer command has been replaced by the multi-peer service documented below. Use the trust-bundle workflow for all new deployments.
 
 ## Multi-peer coordinator and inventory snapshots
 
