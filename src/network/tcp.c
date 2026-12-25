@@ -123,12 +123,16 @@ uint16_t opencloud_tcp_bound_port(opencloud_socket listener)
 #endif
     char service[16];
     unsigned long port;
+#if defined(_WIN32)
+    const DWORD service_length = (DWORD)sizeof(service);
+#else
+    const socklen_t service_length = (socklen_t)sizeof(service);
+#endif
     if (listener == OPENCLOUD_INVALID_SOCKET ||
         getsockname(to_native_socket(listener), (struct sockaddr *)&address,
                     &address_length) != 0 ||
         getnameinfo((struct sockaddr *)&address, address_length,
-                    NULL, 0, service, (socklen_t)sizeof(service),
-                    NI_NUMERICSERV) != 0)
+                    NULL, 0, service, service_length, NI_NUMERICSERV) != 0)
         return 0U;
     port = strtoul(service, NULL, 10);
     return (port > 0UL && port <= 65535UL) ? (uint16_t)port : 0U;
