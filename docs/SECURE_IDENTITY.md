@@ -1,6 +1,6 @@
 # Node Identity and Trust
 
-**Status:** Local Ed25519 identity provisioning is implemented. Network enrollment and mutual-TLS transport are not yet implemented.
+**Status:** Local Ed25519 identity provisioning is implemented. Automatic peer enrollment and the cluster protocol are not yet implemented. A reusable TLS 1.3 mutual-authentication channel primitive is available; see [NODE_TRANSPORT.md](NODE_TRANSPORT.md).
 
 ## Create an identity
 
@@ -25,7 +25,7 @@ The certificate fingerprint is SHA-256, displayed as colon-separated hexadecimal
 
 A self-signed certificate proves possession of the corresponding private key only after a verifier has securely pinned or otherwise trusted that certificate. A fingerprint is not an authorization policy. Do not trust a certificate merely because a remote peer supplied it.
 
-The current implementation does not yet establish TLS connections, authenticate peers over a network, enroll nodes, rotate/revoke credentials, or maintain a trust store. Do not expose the experimental agent to untrusted networks.
+The transport API can authenticate a peer over an already-connected socket when the operator supplies the trusted peer certificate and independently verified fingerprint. OpenCloud does not yet create sockets, automate enrollment, rotate/revoke credentials, or maintain a trust store. Do not expose the experimental agent to untrusted networks.
 
 ## Planned protocol
 
