@@ -1,6 +1,12 @@
-# Mutual-TLS Node Transport
+# Mutual-TLS Node Transport and Protocol
 
-**Status:** A reusable TLS 1.3 channel over an already-connected TCP socket is implemented. This is a transport primitive, not a complete cluster protocol or enrollment service.
+**Status:** The repository now provides a blocking TCP socket helper, a TLS 1.3 mutual-authentication channel, and a bounded version-1 message framing layer. A POSIX integration test connects two local TLS peers and exchanges a framed message.
+
+## TCP sockets
+
+`opencloud_tcp_listen(host, service, backlog, &listener)` creates a blocking IPv4/IPv6 listener. Pass a null host to bind all local interfaces. `opencloud_tcp_accept()` accepts one connection, and `opencloud_tcp_connect()` makes a blocking outbound connection. Returned sockets are owned by the caller and must be closed with `opencloud_tcp_close()`.
+
+These helpers do not yet implement nonblocking operation, connect/accept deadlines, cancellation, connection pooling, reconnect policy, or graceful server shutdown coordination. A production daemon should bind only to an explicitly configured interface and apply firewall policy.
 
 ## Trust setup
 
@@ -17,18 +23,38 @@ opencloud identity fingerprint --dir ./node-b-identity
 
 Exchange only the public `node-cert.pem` files and their SHA-256 fingerprints through an independent trusted channel. Each peer must keep its own private key secret. Never trust a certificate or fingerprint received only over the connection being authenticated.
 
-## Transport API
+Newly generated identity certificates carry CA:TRUE and keyCertSign/digitalSignature extensions so they can be used as explicitly provisioned trust anchors. The certificates remain self-signed and are not automatically trusted.
 
-The `opencloud_tls_channel_accept()` and `opencloud_tls_channel_connect()` functions wrap an already-connected TCP socket. Both sides present their own certificate and private key, load the other side's certificate as a trust anchor, require peer authentication, and compare the presented certificate's SHA-256 fingerprint against the operator-provided pin. TLS 1.3 is required. The API leaves socket creation, connection timeouts, reconnect policy, and socket ownership to the caller.
+## TLS channel
 
-After a successful handshake, use `opencloud_tls_channel_read()` and `opencloud_tls_channel_write()` to exchange application data. The channel does not define message framing; callers must use a bounded, versioned framing protocol and must not assume one read corresponds to one write.
+The `opencloud_tls_channel_accept()` and `opencloud_tls_channel_connect()` functions wrap an already-connected TCP socket. Both sides present their own certificate and private key, load the other side's certificate as a trust anchor, require peer authentication, and compare the presented certificate's SHA-256 fingerprint against the operator-provided pin. TLS 1.3 is required.
 
-## Important limitations
+The channel leaves socket creation, timeouts, reconnect policy, and socket ownership to the caller. The TLS wrapper currently requires the socket value to fit the descriptor accepted by OpenSSL's `SSL_set_fd`; validate this on platforms where native socket handles may be wider than an int.
 
+## Versioned framing
+
+Protocol version 1 uses a fixed 12-byte header:
+
+| Offset | Size | Field |
+|---:|---:|---|
+| 0 | 4 | ASCII magic `OCLD` |
+| 4 | 2 | protocol version (network byte order) |
+| 6 | 2 | nonzero message type (network byte order) |
+| 8 | 4 | payload length (network byte order) |
+
+Payloads are limited to 1 MiB. `opencloud_protocol_receive()` writes into a caller-provided buffer and never allocates based on an untrusted length. It reads the full header and payload even when TLS splits them across multiple reads. The caller must provide enough buffer capacity. Unknown message types are left to the application layer to reject.
+
+## Tests
+
+On POSIX systems, CTest runs `opencloud_transport_tests`, which creates two independent identities, connects a pair of local sockets, completes mutual TLS authentication, and exchanges a framed message. The Windows CI job builds the portable TCP layer; the socketpair integration test is currently POSIX-only.
+
+## Remaining limitations
+
+- No CLI cluster server/client commands or long-running listener service.
+- No protocol message catalogue, version negotiation, request correlation, or application authorization.
 - No automatic enrollment, certificate rotation, revocation, or trust-store management.
-- No listener/client socket implementation or CLI cluster commands yet.
-- No application protocol, authorization model, replay policy, or remote workload controls.
-- Socket handles must fit the descriptor type accepted by OpenSSL's `SSL_set_fd`; platform socket adapters must validate this.
+- No nonblocking I/O, deadlines, rate limiting, backpressure, reconnect strategy, or audit logging.
+- No remote inventory, heartbeat, cluster membership, or workload control messages.
 - A TLS-authenticated peer is not automatically authorized to perform administrative actions.
 
-Treat this as a low-level transport component. Do not expose remote management until enrollment, authorization, message framing, rate limits, audit logging, and lifecycle behavior are implemented and reviewed.
+Do not expose remote management until enrollment, authorization, message semantics, rate limits, audit logging, and lifecycle behavior are implemented and reviewed.
