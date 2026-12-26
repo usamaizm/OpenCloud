@@ -1,6 +1,6 @@
 # Cluster Session Security Design
 
-**Status:** The challenge-bound session envelope and coordinator/agent handshake are implemented in the current development branch and are under cross-platform CI validation. A versioned local peer-role registry and fail-closed authorization for current membership/inventory message types are also implemented and under CI validation. Remote workload-control messages remain disabled.
+**Status:** The challenge-bound session envelope, coordinator/agent handshake, versioned peer-role registry, and fail-closed membership/inventory authorization passed the full Ubuntu GCC/Clang, macOS Clang, and Windows MSVC CI matrix in run 51913561676. Follow-up tests for replaying each legacy message type across reconnects, plus atomic trust/snapshot replacement on Windows, are queued for validation on the latest commits. Remote workload-control messages remain disabled.
 
 ## Security goals
 
@@ -55,7 +55,7 @@ The trust registry migration preserves existing approved certificate fingerprint
 
 ## Implementation and remaining work
 
-Implemented in the current branch: 32-byte cryptographic challenge generation, challenge exchange over the authenticated TLS channel, a 42-byte versioned envelope (2-byte version, 32-byte challenge, 8-byte sequence), constant-time challenge comparison, strict per-connection receive sequencing, and wrapping of JOIN, HEARTBEAT, LEAVE, and INVENTORY on both coordinator receive paths. A focused unit test covers duplicate sequence rejection and replay across a new challenge. The existing cluster service integration test exercises the real TLS coordinator/agent exchange. Also implemented: worker/observer/operator roles, OCLDTRUST2 persistence, legacy trust-file migration to worker, and core-level rejection of unauthorized membership and inventory operations. These changes are not considered validated until the full CI matrix passes.
+Implemented in the current branch: 32-byte cryptographic challenge generation, challenge exchange over the authenticated TLS channel, a 42-byte versioned envelope (2-byte version, 32-byte challenge, 8-byte sequence), constant-time challenge comparison, strict per-connection receive sequencing, and wrapping of JOIN, HEARTBEAT, LEAVE, and INVENTORY on both coordinator receive paths. A focused unit test covers duplicate sequence rejection and replay across a new challenge. The existing cluster service integration test exercises the real TLS coordinator/agent exchange. Also implemented: worker/observer/operator roles, OCLDTRUST2 persistence, legacy trust-file migration to worker, and core-level rejection of unauthorized membership and inventory operations. The session and role implementation passed the full CI matrix in run 51913561676. The additional per-message replay regression cases and the latest Windows atomic-replacement changes still require their queued CI runs to pass.
 
 Still outstanding: a formal protocol version negotiation/catalogue; symmetric server-to-agent sequence use when server-originated application messages are introduced; comprehensive fault-injection tests for challenge generation failure and malformed envelopes; and a separate authorization review before any future remote workload-control messages.
 
