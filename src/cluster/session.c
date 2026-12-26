@@ -1,4 +1,5 @@
 #include "opencloud/cluster_session.h"
+#include "opencloud/protocol.h"
 
 #include <openssl/crypto.h>
 #include <openssl/rand.h>
@@ -32,6 +33,37 @@ opencloud_cluster_session_result opencloud_cluster_session_init(
     }
     session->initialized = 1;
     return OPENCLOUD_CLUSTER_SESSION_OK;
+}
+
+opencloud_cluster_session_result opencloud_cluster_session_server_handshake(
+    opencloud_tls_channel *channel, opencloud_cluster_session *session)
+{
+    if (channel == NULL || session == NULL)
+        return OPENCLOUD_CLUSTER_SESSION_ERROR_ARGUMENT;
+    if (opencloud_cluster_session_init(session) != OPENCLOUD_CLUSTER_SESSION_OK)
+        return OPENCLOUD_CLUSTER_SESSION_ERROR_CRYPTO;
+    if (opencloud_protocol_send(channel, OPENCLOUD_MESSAGE_CLUSTER_SESSION_CHALLENGE,
+            session->challenge, OPENCLOUD_CLUSTER_SESSION_CHALLENGE_SIZE) !=
+            OPENCLOUD_TRANSPORT_OK) {
+        OPENSSL_cleanse(session, sizeof(*session));
+        return OPENCLOUD_CLUSTER_SESSION_ERROR_CRYPTO;
+    }
+    return OPENCLOUD_CLUSTER_SESSION_OK;
+}
+
+opencloud_cluster_session_result opencloud_cluster_session_client_handshake(
+    opencloud_tls_channel *channel, opencloud_cluster_session *session)
+{
+    unsigned char challenge[OPENCLOUD_CLUSTER_SESSION_CHALLENGE_SIZE];
+    opencloud_message message;
+    if (channel == NULL || session == NULL)
+        return OPENCLOUD_CLUSTER_SESSION_ERROR_ARGUMENT;
+    if (opencloud_protocol_receive(channel, &message, challenge, sizeof(challenge)) !=
+            OPENCLOUD_TRANSPORT_OK ||
+        message.type != OPENCLOUD_MESSAGE_CLUSTER_SESSION_CHALLENGE ||
+        message.payload_length != OPENCLOUD_CLUSTER_SESSION_CHALLENGE_SIZE)
+        return OPENCLOUD_CLUSTER_SESSION_ERROR_CRYPTO;
+    return opencloud_cluster_session_accept_challenge(session, challenge);
 }
 
 opencloud_cluster_session_result opencloud_cluster_session_accept_challenge(
