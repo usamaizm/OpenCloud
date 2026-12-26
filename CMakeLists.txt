@@ -56,7 +56,7 @@ if(BUILD_TESTING)
     if(WIN32)
         add_executable(opencloud_workload_windows_tests tests/test_workload_windows.c)
         target_link_libraries(opencloud_workload_windows_tests PRIVATE opencloud_core)
-        target_compile_options(opencloud_workload_windows_tests PRIVATE /UNDEBUG)
+        target_compile_options(opencloud_workload_windows_tests PRIVATE $<$<C_COMPILER_ID:MSVC>:/UNDEBUG> $<$<NOT:$<C_COMPILER_ID:MSVC>>:-UNDEBUG>)
         add_test(NAME opencloud_workload_windows_tests COMMAND opencloud_workload_windows_tests)
     endif()
 
