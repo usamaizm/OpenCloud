@@ -28,6 +28,13 @@ typedef enum opencloud_cluster_peer_state {
     OPENCLOUD_CLUSTER_PEER_OFFLINE
 } opencloud_cluster_peer_state;
 
+typedef enum opencloud_cluster_role {
+    OPENCLOUD_CLUSTER_ROLE_UNASSIGNED = 0,
+    OPENCLOUD_CLUSTER_ROLE_WORKER,
+    OPENCLOUD_CLUSTER_ROLE_OBSERVER,
+    OPENCLOUD_CLUSTER_ROLE_OPERATOR
+} opencloud_cluster_role;
+
 typedef enum opencloud_cluster_result {
     OPENCLOUD_CLUSTER_OK = 0,
     OPENCLOUD_CLUSTER_ERROR_ARGUMENT,
@@ -35,12 +42,14 @@ typedef enum opencloud_cluster_result {
     OPENCLOUD_CLUSTER_ERROR_NOT_APPROVED,
     OPENCLOUD_CLUSTER_ERROR_NOT_MEMBER,
     OPENCLOUD_CLUSTER_ERROR_IDENTITY_MISMATCH,
-    OPENCLOUD_CLUSTER_ERROR_PROTOCOL
+    OPENCLOUD_CLUSTER_ERROR_PROTOCOL,
+    OPENCLOUD_CLUSTER_ERROR_UNAUTHORIZED
 } opencloud_cluster_result;
 
 typedef struct opencloud_cluster_peer {
     char node_id[OPENCLOUD_CLUSTER_NODE_ID_SIZE];
     char fingerprint[OPENCLOUD_CLUSTER_FINGERPRINT_SIZE];
+    opencloud_cluster_role role;
     uint64_t last_seen_seconds;
     uint32_t logical_cpu_count;
     uint64_t memory_bytes;
@@ -83,6 +92,12 @@ opencloud_cluster_result opencloud_cluster_snapshot_load(
 /* Approval is an explicit local operator action. Re-approving the same identity is idempotent. */
 opencloud_cluster_result opencloud_cluster_approve_peer(
     opencloud_cluster *cluster, const char *node_id, const char *fingerprint);
+/* Role changes are local operator policy and are persisted with the trust registry. */
+opencloud_cluster_result opencloud_cluster_set_peer_role(
+    opencloud_cluster *cluster, const char *node_id, opencloud_cluster_role role);
+opencloud_cluster_result opencloud_cluster_authorize_message(
+    const opencloud_cluster *cluster, const char *node_id, const char *fingerprint,
+    uint16_t message_type);
 /* Applies a decoded JOIN/HEARTBEAT/LEAVE event after TLS peer pin validation. */
 opencloud_cluster_result opencloud_cluster_apply(
     opencloud_cluster *cluster, const opencloud_cluster_event *event,
