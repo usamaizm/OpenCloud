@@ -510,8 +510,8 @@ int opencloud_workload_supervisor_run(
         close(listener);
         (void)unlink(socket_path);
         {
-            int result = (shutdown_error == 0 &&
-                          save_state(state_path, manager) == 0) ? 0 : 1;
+            int save_result = save_state(state_path, manager);
+            int result = (shutdown_error == 0 && save_result == 0) ? 0 : 1;
             close(lock_fd);
             free(manager);
             return result;
