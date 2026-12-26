@@ -15,7 +15,8 @@ typedef enum opencloud_workload_rpc_operation {
     OPENCLOUD_WORKLOAD_RPC_STOP,
     OPENCLOUD_WORKLOAD_RPC_INSPECT,
     OPENCLOUD_WORKLOAD_RPC_LOGS,
-    OPENCLOUD_WORKLOAD_RPC_LIST
+    OPENCLOUD_WORKLOAD_RPC_LIST,
+    OPENCLOUD_WORKLOAD_RPC_DELETE
 } opencloud_workload_rpc_operation;
 
 typedef struct opencloud_workload_rpc_request {
