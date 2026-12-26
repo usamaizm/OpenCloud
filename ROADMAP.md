@@ -48,7 +48,7 @@ A checkbox is complete only when code and tests support the claim. Platform supp
 - [x] Capture combined POSIX stdout/stderr into a bounded 4 KiB in-memory record buffer.
 - [x] Add a POSIX foreground supervisor, owner-only local socket, atomic durable metadata snapshots, and CLI submit/start/stop/inspect/logs/list operations.
 - [x] Define an explicit little-endian, fixed-width version-2 workload metadata snapshot format independent of C structure layout.
-- [ ] Implement Windows named-pipe supervisor IPC and durable workload metadata storage.
+- [x] Implement Windows named-pipe supervisor IPC and durable workload metadata storage (MSVC CI integration test passes).
 - [x] Add POSIX process-group termination for stopped workloads.
 - [x] Add workload deletion/reclamation for accepted and terminal records.
 - [x] Add an example Linux systemd unit for the POSIX workload supervisor.
