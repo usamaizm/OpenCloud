@@ -48,7 +48,8 @@ int main(void)
     assert(opencloud_cluster_session_encode(&worker, payload,
         sizeof(payload), envelope, sizeof(envelope), &envelope_length) ==
         OPENCLOUD_CLUSTER_SESSION_OK);
-    envelope[OPENCLOUD_CLUSTER_SESSION_CHALLENGE_SIZE + 7U] = 1U;
+    envelope[OPENCLOUD_CLUSTER_SESSION_VERSION_SIZE +
+        OPENCLOUD_CLUSTER_SESSION_CHALLENGE_SIZE + 7U] = 1U;
     assert(opencloud_cluster_session_decode(&next_connection, envelope,
         envelope_length, output, sizeof(output), &output_length) ==
         OPENCLOUD_CLUSTER_SESSION_ERROR_SEQUENCE);
