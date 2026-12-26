@@ -77,7 +77,7 @@ Share only `node-cert.pem` and its independently verified fingerprint. Never sha
 
 The design separates the portable core, platform discovery, node agent, control plane, and workload adapters. The current agent heartbeat is local console output; it is not network communication.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md), [DEPLOYMENT_MODEL.md](DEPLOYMENT_MODEL.md), [docs/NODE_CORE.md](docs/NODE_CORE.md), [docs/AGENT.md](docs/AGENT.md), [docs/SECURE_IDENTITY.md](docs/SECURE_IDENTITY.md), and [docs/NODE_TRANSPORT.md](docs/NODE_TRANSPORT.md).
+See [ARCHITECTURE.md](ARCHITECTURE.md), [DEPLOYMENT_MODEL.md](DEPLOYMENT_MODEL.md), [docs/NODE_CORE.md](docs/NODE_CORE.md), [docs/AGENT.md](docs/AGENT.md), [docs/SECURE_IDENTITY.md](docs/SECURE_IDENTITY.md), and [docs/NODE_TRANSPORT.md](docs/NODE_TRANSPORT.md), and [docs/CLUSTER_SESSION_SECURITY.md](docs/CLUSTER_SESSION_SECURITY.md).
 
 ## Roadmap
 
@@ -103,7 +103,7 @@ The library defines approved-peer JOIN, HEARTBEAT, LEAVE, and INVENTORY messages
 
 ### Running a first two-node cluster (development)
 
-OpenCloud includes a multi-peer coordinator and reconnecting agents. The coordinator authenticates workers using a PEM bundle of approved certificates, dispatches up to 64 peer sessions concurrently, monitors heartbeat leases, and persists validated inventory snapshots. See [Node Transport](docs/NODE_TRANSPORT.md). A POSIX integration test exercises two simultaneous worker sessions and verifies inventory persistence. This remains a development control plane without role-based authorization, replay protection, automatic enrollment, or failover.
+OpenCloud includes a multi-peer coordinator and reconnecting agents. The coordinator authenticates workers using a PEM bundle of approved certificates, dispatches up to 64 peer sessions concurrently, monitors heartbeat leases, and persists validated inventory snapshots. See [Node Transport](docs/NODE_TRANSPORT.md) and the [cluster session security design](docs/CLUSTER_SESSION_SECURITY.md). The latter specifies the required replay-protection envelope and least-privilege peer roles; these protections are not implemented yet. A POSIX integration test exercises two simultaneous worker sessions and verifies inventory persistence. This remains a development control plane without role-based authorization, replay protection, automatic enrollment, or failover.
 
 
 ### Initial local workload execution
