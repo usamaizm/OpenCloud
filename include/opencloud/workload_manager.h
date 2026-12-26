@@ -45,7 +45,7 @@ typedef struct opencloud_workload_record {
 
 /* The manager is an in-memory, single-owner registry. Callers must serialize
  * access. Timestamps are caller-supplied monotonic seconds, not wall-clock time.
- * Records are retained until manager reinitialization; capacity is fixed.
+ * Records remain until explicitly deleted or manager reinitialization; capacity is fixed.
  */
 typedef struct opencloud_workload_manager {
     opencloud_workload_record records[OPENCLOUD_WORKLOAD_MANAGER_CAPACITY];
@@ -56,6 +56,11 @@ void opencloud_workload_manager_init(opencloud_workload_manager *manager);
 opencloud_workload_manager_result opencloud_workload_manager_submit(
     opencloud_workload_manager *manager, const opencloud_workload_spec *spec,
     uint64_t now_seconds);
+/* Remove a terminal or accepted workload and reclaim its registry slot.
+ * Running workloads must be stopped explicitly before deletion. */
+opencloud_workload_manager_result opencloud_workload_manager_delete(
+    opencloud_workload_manager *manager, const char *workload_id);
+
 opencloud_workload_manager_result opencloud_workload_manager_start(
     opencloud_workload_manager *manager, const char *workload_id,
     uint64_t now_seconds);
