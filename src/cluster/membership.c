@@ -378,6 +378,8 @@ opencloud_cluster_result opencloud_cluster_approve_peer(
             peer = &cluster->peers[i];
             break;
         }
+        if (strcmp(cluster->peers[i].fingerprint, fingerprint) == 0)
+            return OPENCLOUD_CLUSTER_ERROR_IDENTITY_MISMATCH;
     }
     if (peer != NULL) {
         if (strcmp(peer->fingerprint, fingerprint) != 0)
