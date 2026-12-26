@@ -118,6 +118,7 @@ opencloud_workload_result opencloud_workload_start(
     HANDLE pipe_read = NULL, pipe_write = NULL, job = NULL;
     SIZE_T attribute_bytes = 0U;
     LPPROC_THREAD_ATTRIBUTE_LIST attributes = NULL;
+    int attributes_initialized = 0;
     STARTUPINFOEXW startup;
     PROCESS_INFORMATION information;
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits;
@@ -177,8 +178,10 @@ opencloud_workload_result opencloud_workload_start(
     if (attribute_bytes == 0U) goto system_error;
     attributes = (LPPROC_THREAD_ATTRIBUTE_LIST)HeapAlloc(GetProcessHeap(), 0U, attribute_bytes);
     if (attributes == NULL) goto system_error;
-    if (!InitializeProcThreadAttributeList(attributes, 1U, 0U, &attribute_bytes) ||
-        !UpdateProcThreadAttribute(attributes, 0U, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+    if (!InitializeProcThreadAttributeList(attributes, 1U, 0U, &attribute_bytes))
+        goto system_error;
+    attributes_initialized = 1;
+    if (!UpdateProcThreadAttribute(attributes, 0U, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
                                    &pipe_write, sizeof(pipe_write), NULL, NULL))
         goto system_error;
     startup.lpAttributeList = attributes;
@@ -235,7 +238,7 @@ opencloud_workload_result opencloud_workload_start(
 
 system_error:
     if (attributes != NULL) {
-        (void)DeleteProcThreadAttributeList(attributes);
+        if (attributes_initialized) (void)DeleteProcThreadAttributeList(attributes);
         (void)HeapFree(GetProcessHeap(), 0U, attributes);
     }
     if (pipe_read != NULL) (void)CloseHandle(pipe_read);
