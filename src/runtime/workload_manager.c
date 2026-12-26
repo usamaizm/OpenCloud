@@ -111,9 +111,9 @@ opencloud_workload_manager_result opencloud_workload_manager_stop(
         if (record->state != OPENCLOUD_WORKLOAD_STATE_RUNNING)
             return OPENCLOUD_WORKLOAD_MANAGER_ERROR_STATE;
         if (opencloud_workload_manager_collect_output(manager, workload_id) != OPENCLOUD_WORKLOAD_MANAGER_OK)
-            return OPENCLOUD_WORKLOAD_MANAGER_ERROR_BACKEND;
+            return OPENCLOUD_WORKLOAD_MANAGER_ERROR_OUTPUT;
         if (opencloud_workload_stop(&record->process) != OPENCLOUD_WORKLOAD_OK)
-            return OPENCLOUD_WORKLOAD_MANAGER_ERROR_BACKEND;
+            return OPENCLOUD_WORKLOAD_MANAGER_ERROR_OUTPUT;
         if (opencloud_workload_manager_collect_output(manager, workload_id) != OPENCLOUD_WORKLOAD_MANAGER_OK)
             return OPENCLOUD_WORKLOAD_MANAGER_ERROR_BACKEND;
         record->state = OPENCLOUD_WORKLOAD_STATE_STOPPED;
@@ -156,6 +156,7 @@ const char *opencloud_workload_manager_result_name(opencloud_workload_manager_re
     case OPENCLOUD_WORKLOAD_MANAGER_ERROR_CAPACITY: return "manager capacity reached";
     case OPENCLOUD_WORKLOAD_MANAGER_ERROR_STATE: return "invalid workload state";
     case OPENCLOUD_WORKLOAD_MANAGER_ERROR_BACKEND: return "workload backend error";
+    case OPENCLOUD_WORKLOAD_MANAGER_ERROR_OUTPUT: return "workload output capture error";
     default: return "unknown manager error";
     }
 }
