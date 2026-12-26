@@ -1,6 +1,6 @@
 # Cluster Session Security Design
 
-**Status:** The challenge-bound session envelope and coordinator/agent handshake are implemented in the current development branch and are under cross-platform CI validation. Authorization roles are still design-only. Remote workload-control messages remain disabled.
+**Status:** The challenge-bound session envelope and coordinator/agent handshake are implemented in the current development branch and are under cross-platform CI validation. A versioned local peer-role registry and fail-closed authorization for current membership/inventory message types are also implemented and under CI validation. Remote workload-control messages remain disabled.
 
 ## Security goals
 
@@ -34,15 +34,15 @@ Challenge generation failure is fatal to that connection. There is no predictabl
 
 The server-to-agent direction must use the same envelope and independent sequence counter before any future remote commands are introduced. This keeps replay and ordering rules symmetric.
 
-## Authorization roles (planned)
+## Authorization roles
 
-Authentication resolves the TLS certificate fingerprint to exactly one approved node ID. Authorization then checks a locally configured role and a per-message permission table. The initial roles should be deliberately narrow:
+Authentication resolves the TLS certificate fingerprint to exactly one approved node ID. Authorization checks a locally configured role and a per-message permission table. The trust registry now uses the OCLDTRUST2 header and stores role names with each approved identity. Legacy headerless trust files migrate to the least-privileged worker role when loaded; the next save writes OCLDTRUST2. The initial roles are deliberately narrow:
 
 - worker: may JOIN, HEARTBEAT, LEAVE, and submit its own INVENTORY only.
 - observer: may receive explicitly public/read-only cluster information; cannot change membership or inventory.
 - operator: reserved for separately authenticated operator tooling; not implicitly granted to a worker certificate.
 
-Unknown roles and unknown message types fail closed. A worker may not claim another node ID, change its own role, approve peers, mutate trust, or invoke workload lifecycle operations. Role assignment is local coordinator policy, not a role asserted in a network payload. The trust/authorization file format must be versioned, strict, owner-protected, and reject duplicate identities or unknown role names.
+Unknown roles and unknown message types fail closed. The core membership and inventory apply functions enforce the worker role, so callers cannot bypass authorization by skipping the service dispatcher. A worker may not claim another node ID, change its own role, approve peers, mutate trust, or invoke workload lifecycle operations. Role assignment is local coordinator policy, not a role asserted in a network payload. The trust/authorization file format must be versioned, strict, owner-protected, and reject duplicate identities or unknown role names.
 
 Remote workload control requires a separate authorization review and explicit permissions for submit, start, stop, inspect, logs, and delete. No role receives those permissions by default. Workload requests must additionally be scoped to an approved target node and validated workload specification; arbitrary shell strings remain prohibited.
 
@@ -54,9 +54,9 @@ The trust registry migration must preserve existing approved certificate fingerp
 
 ## Implementation and remaining work
 
-Implemented in the current branch: 32-byte cryptographic challenge generation, challenge exchange over the authenticated TLS channel, a 40-byte challenge-plus-sequence envelope, constant-time challenge comparison, strict per-connection receive sequencing, and wrapping of JOIN, HEARTBEAT, LEAVE, and INVENTORY on both coordinator receive paths. A focused unit test covers duplicate sequence rejection and replay across a new challenge. The existing cluster service integration test exercises the real TLS coordinator/agent exchange. These changes are not considered validated until the full CI matrix passes.
+Implemented in the current branch: 32-byte cryptographic challenge generation, challenge exchange over the authenticated TLS channel, a 40-byte challenge-plus-sequence envelope, constant-time challenge comparison, strict per-connection receive sequencing, and wrapping of JOIN, HEARTBEAT, LEAVE, and INVENTORY on both coordinator receive paths. A focused unit test covers duplicate sequence rejection and replay across a new challenge. The existing cluster service integration test exercises the real TLS coordinator/agent exchange. Also implemented: worker/observer/operator roles, OCLDTRUST2 persistence, legacy trust-file migration to worker, and core-level rejection of unauthorized membership and inventory operations. These changes are not considered validated until the full CI matrix passes.
 
-Still outstanding: role registry and authorization enforcement; a formal protocol version negotiation/catalogue; symmetric server-to-agent sequence use when server-originated application messages are introduced; and comprehensive fault-injection tests for challenge generation failure and malformed envelopes.
+Still outstanding: a formal protocol version negotiation/catalogue; symmetric server-to-agent sequence use when server-originated application messages are introduced; comprehensive fault-injection tests for challenge generation failure and malformed envelopes; and a separate authorization review before any future remote workload-control messages.
 
 ## Required tests before marking complete
 
