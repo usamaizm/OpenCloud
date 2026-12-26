@@ -362,6 +362,28 @@ static int handle_request(opencloud_workload_manager *m,
     r->result=(uint32_t)result;return 0;
 }
 
+static int refresh_and_save(opencloud_workload_manager *manager,
+                            const wchar_t *state_path,
+                            SECURITY_ATTRIBUTES *sa,int force_save)
+{
+    size_t i;
+    int dirty=force_save;
+    for(i=0U;i<manager->count;++i){
+        opencloud_workload_record *record=&manager->records[i];
+        if(record->state==OPENCLOUD_WORKLOAD_STATE_RUNNING){
+            size_t old_output=record->output_size;
+            int old_truncated=record->output_truncated;
+            opencloud_workload_state old_state=record->state;
+            if(opencloud_workload_manager_refresh(manager,record->spec.workload_id,
+                                                  now_seconds())!=OPENCLOUD_WORKLOAD_MANAGER_OK)
+                return -1;
+            if(record->output_size!=old_output||record->output_truncated!=old_truncated||
+               record->state!=old_state)dirty=1;
+        }
+    }
+    return dirty&&save_state(state_path,manager,sa)!=0?-1:0;
+}
+
 int opencloud_workload_supervisor_run(const char *pipe_path,const char *state_path,
     opencloud_workload_service_continue_fn should_continue,void *context)
 {
@@ -409,9 +431,17 @@ int opencloud_workload_supervisor_run(const char *pipe_path,const char *state_pa
                 if(ConnectNamedPipe(pipe,NULL)){connected=TRUE;break;}
                 if(GetLastError()==ERROR_PIPE_CONNECTED){connected=TRUE;break;}
                 if(GetLastError()!=ERROR_PIPE_LISTENING)break;
+                if(refresh_and_save(manager,state_name,&sa,0)!=0){
+                    result=1;
+                    break;
+                }
                 Sleep(50U);
             }
-            if(!connected){CloseHandle(pipe);continue;}
+            if(!connected){
+                CloseHandle(pipe);
+                if(result!=0)break;
+                continue;
+            }
         }
         {
             opencloud_workload_rpc_request *request=(opencloud_workload_rpc_request *)calloc(1U,sizeof(*request));
@@ -432,18 +462,7 @@ int opencloud_workload_supervisor_run(const char *pipe_path,const char *state_pa
             free(request);free(response);
         }
         DisconnectNamedPipe(pipe);CloseHandle(pipe);
-        for(i=0U;i<manager->count;++i){
-            opencloud_workload_record *record=&manager->records[i];
-            if(record->state==OPENCLOUD_WORKLOAD_STATE_RUNNING){
-                size_t old_output=record->output_size;
-                int old_truncated=record->output_truncated;
-                opencloud_workload_state old_state=record->state;
-                (void)opencloud_workload_manager_refresh(manager,record->spec.workload_id,now_seconds());
-                if(record->output_size!=old_output||record->output_truncated!=old_truncated||
-                   record->state!=old_state)dirty=1;
-            }
-        }
-        if(dirty&&save_state(state_name,manager,&sa)!=0){result=1;break;}
+        if(refresh_and_save(manager,state_name,&sa,dirty)!=0){result=1;break;}
     }
     for(i=0U;i<manager->count;++i)
         if(manager->records[i].state==OPENCLOUD_WORKLOAD_STATE_RUNNING)
