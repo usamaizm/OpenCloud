@@ -408,21 +408,18 @@ int opencloud_workload_supervisor_run(const char *pipe_path,const char *state_pa
             if(!connected){CloseHandle(pipe);continue;}
         }
         {
-            DWORD mode=PIPE_READMODE_BYTE|PIPE_NOWAIT;
-            if(SetNamedPipeHandleState(pipe,&mode,NULL,NULL)){
-                opencloud_workload_rpc_request *request=(opencloud_workload_rpc_request *)calloc(1U,sizeof(*request));
-                opencloud_workload_rpc_response *response=(opencloud_workload_rpc_response *)calloc(1U,sizeof(*response));
-                if(request&&response&&read_exact(pipe,request,(DWORD)sizeof(*request))==0&&
-                   handle_request(manager,request,response)==0){
-                    if(request->operation==OPENCLOUD_WORKLOAD_RPC_SUBMIT||
-                       request->operation==OPENCLOUD_WORKLOAD_RPC_START||
-                       request->operation==OPENCLOUD_WORKLOAD_RPC_STOP||
-                       request->operation==OPENCLOUD_WORKLOAD_RPC_DELETE)
-                        dirty=1;
-                    (void)write_exact(pipe,response,(DWORD)sizeof(*response));
-                }
-                free(request);free(response);
+            opencloud_workload_rpc_request *request=(opencloud_workload_rpc_request *)calloc(1U,sizeof(*request));
+            opencloud_workload_rpc_response *response=(opencloud_workload_rpc_response *)calloc(1U,sizeof(*response));
+            if(request&&response&&read_exact(pipe,request,(DWORD)sizeof(*request))==0&&
+               handle_request(manager,request,response)==0){
+                if(request->operation==OPENCLOUD_WORKLOAD_RPC_SUBMIT||
+                   request->operation==OPENCLOUD_WORKLOAD_RPC_START||
+                   request->operation==OPENCLOUD_WORKLOAD_RPC_STOP||
+                   request->operation==OPENCLOUD_WORKLOAD_RPC_DELETE)
+                    dirty=1;
+                (void)write_exact(pipe,response,(DWORD)sizeof(*response));
             }
+            free(request);free(response);
         }
         FlushFileBuffers(pipe);DisconnectNamedPipe(pipe);CloseHandle(pipe);
         for(i=0U;i<manager->count;++i){
