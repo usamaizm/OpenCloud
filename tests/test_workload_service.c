@@ -183,6 +183,30 @@ int main(void)
                header[10] == 0U && header[11] == 0U);
         assert(header[16] == 0x7cU && header[17] == 0x24U &&
                header[18] == 0U && header[19] == 0U);
+        {
+            unsigned char first_record[9340];
+            unsigned char second_record[9340];
+            state_fd = open(state_path, O_RDWR);
+            assert(state_fd >= 0);
+            assert(lseek(state_fd, 24, SEEK_SET) == 24);
+            assert(read(state_fd, first_record, sizeof(first_record)) ==
+                   (ssize_t)sizeof(first_record));
+            assert(read(state_fd, second_record, sizeof(second_record)) ==
+                   (ssize_t)sizeof(second_record));
+            assert(lseek(state_fd, 24 + 9340, SEEK_SET) == 24 + 9340);
+            assert(write(state_fd, first_record, sizeof(first_record)) ==
+                   (ssize_t)sizeof(first_record));
+            close(state_fd);
+            /* Duplicate workload IDs in a valid-length snapshot are invalid. */
+            assert(opencloud_workload_supervisor_run(
+                socket_path, state_path, keep_running, &service) == 1);
+            state_fd = open(state_path, O_WRONLY);
+            assert(state_fd >= 0);
+            assert(lseek(state_fd, 24 + 9340, SEEK_SET) == 24 + 9340);
+            assert(write(state_fd, second_record, sizeof(second_record)) ==
+                   (ssize_t)sizeof(second_record));
+            close(state_fd);
+        }
         state_fd = open(state_path, O_WRONLY | O_APPEND);
         assert(state_fd >= 0);
         assert(write(state_fd, "x", 1U) == 1);
