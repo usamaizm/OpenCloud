@@ -283,6 +283,8 @@ static void copy_record(opencloud_workload_rpc_response *response,
     response->records[0].process.native_id = 0;
     response->records[0].process.active = 0;
     response->records[0].process.output_handle = -1;
+    response->records[0].process.process_handle = -1;
+    response->records[0].process.job_handle = -1;
     response->record_count = 1U;
 }
 
@@ -331,6 +333,8 @@ static int handle_request(opencloud_workload_manager *manager,
             response->records[i].process.native_id = 0;
             response->records[i].process.active = 0;
             response->records[i].process.output_handle = -1;
+            response->records[i].process.process_handle = -1;
+            response->records[i].process.job_handle = -1;
         }
         break;
     default:
