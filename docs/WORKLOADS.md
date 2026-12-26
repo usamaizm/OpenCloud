@@ -59,21 +59,21 @@ The unit uses systemd-managed runtime and state directories, a restrictive umask
 
 ### Native Windows Service deployment
 
-A native Windows Service wrapper is available for the Windows supervisor. Install it from an elevated terminal. The service runs as the restricted built-in \`NT AUTHORITY\\LocalService\` account, not as LocalSystem. Create a dedicated state directory and grant LocalService, SYSTEM, and local Administrators full control before installation:
+A native Windows Service wrapper is available for the Windows supervisor. Install it from an elevated terminal. The service runs as the restricted built-in `NT AUTHORITY\LocalService` account, not as LocalSystem. Create a dedicated state directory and grant LocalService, SYSTEM, and local Administrators full control before installation:
 
-\`\`\`powershell
-$stateDir = "$env:ProgramData\\OpenCloud"
+```powershell
+$stateDir = "$env:ProgramData\OpenCloud"
 New-Item -ItemType Directory -Force $stateDir | Out-Null
 icacls $stateDir /inheritance:r
-icacls $stateDir /grant "NT AUTHORITY\\LOCAL SERVICE:(OI)(CI)F" "NT AUTHORITY\\SYSTEM:(OI)(CI)F" "BUILTIN\\Administrators:(OI)(CI)F"
+icacls $stateDir /grant "NT AUTHORITY\LOCAL SERVICE:(OI)(CI)F" "NT AUTHORITY\SYSTEM:(OI)(CI)F" "BUILTIN\Administrators:(OI)(CI)F"
 
-opencloud workload service install --socket "\\\\.\\pipe\\OpenCloudWorkloads" --state "$stateDir\\workloads.state"
+opencloud workload service install --socket "\\.\pipe\OpenCloudWorkloads" --state "$stateDir\workloads.state"
 sc.exe start OpenCloudWorkloadSupervisor
-\`\`\`
+```
 
 The service uses demand start and configures bounded restart delays after failures. The SCM STOP and SHUTDOWN controls request supervisor cancellation; the supervisor then stops active workloads and saves its state before reporting stopped. Workloads run with the LocalService token and inherit its permissions. The named pipe and state-file ACLs allow the service account, SYSTEM, and local Administrators; manage workloads from an elevated administrator session. Keep the state directory protected from untrusted writes.
 
-Remove the service with \`opencloud workload service uninstall\` from an elevated terminal. This removes the service registration but deliberately leaves the state file and directory in place. Back them up or remove them separately according to your retention policy.
+Remove the service with `opencloud workload service uninstall` from an elevated terminal. This removes the service registration but deliberately leaves the state file and directory in place. Back them up or remove them separately according to your retention policy.
 
 This is initial native SCM integration, not a Windows installer or a claim of production readiness. Validate service startup, recovery, filesystem access, and workload requirements on the target Windows image before deployment. The supervisor does not yet support per-workload identities or sandboxing.
 
