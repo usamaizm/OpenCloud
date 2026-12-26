@@ -80,6 +80,13 @@ int main(void)
         "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F") == OPENCLOUD_CLUSTER_OK);
     assert(opencloud_cluster_inventory_apply(&cluster, &decoded_inventory,
         "wrong-channel-pin") == OPENCLOUD_CLUSTER_ERROR_IDENTITY_MISMATCH);
+    assert(opencloud_cluster_set_peer_role(&cluster, "node-b",
+        OPENCLOUD_CLUSTER_ROLE_OBSERVER) == OPENCLOUD_CLUSTER_OK);
+    assert(opencloud_cluster_inventory_apply(&cluster, &decoded_inventory,
+        "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F") ==
+        OPENCLOUD_CLUSTER_ERROR_UNAUTHORIZED);
+    assert(opencloud_cluster_set_peer_role(&cluster, "node-b",
+        OPENCLOUD_CLUSTER_ROLE_WORKER) == OPENCLOUD_CLUSTER_OK);
     peer = opencloud_cluster_find(&cluster, "node-b");
     assert(peer != NULL && peer->logical_cpu_count == 8U);
     assert(peer != NULL && peer->memory_bytes == 17179869184ULL);
