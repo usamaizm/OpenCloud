@@ -69,7 +69,7 @@ if(BUILD_TESTING)
         target_link_libraries(opencloud_windows_service_tests PRIVATE opencloud_core)
         target_compile_options(opencloud_windows_service_tests PRIVATE $<$<C_COMPILER_ID:MSVC>:/UNDEBUG> $<$<NOT:$<C_COMPILER_ID:MSVC>>:-UNDEBUG>)
         add_test(NAME opencloud_windows_service_tests COMMAND opencloud_windows_service_tests)
-        set_tests_properties(opencloud_windows_service_tests PROPERTIES TIMEOUT 60)
+        set_tests_properties(opencloud_windows_service_tests PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
     endif()
 
     add_executable(opencloud_core_tests tests/test_core.c)
