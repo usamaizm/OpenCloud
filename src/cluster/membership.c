@@ -664,6 +664,7 @@ const char *opencloud_cluster_result_name(opencloud_cluster_result result)
     case OPENCLOUD_CLUSTER_ERROR_NOT_MEMBER: return "peer has not joined";
     case OPENCLOUD_CLUSTER_ERROR_IDENTITY_MISMATCH: return "peer identity mismatch";
     case OPENCLOUD_CLUSTER_ERROR_PROTOCOL: return "invalid cluster protocol message";
+    case OPENCLOUD_CLUSTER_ERROR_UNAUTHORIZED: return "peer role is not authorized";
     default: return "unknown cluster error";
     }
 }
