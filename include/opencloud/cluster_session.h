@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "opencloud/protocol.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -11,6 +12,7 @@ extern "C" {
 #define OPENCLOUD_CLUSTER_SESSION_CHALLENGE_SIZE 32U
 #define OPENCLOUD_CLUSTER_SESSION_SEQUENCE_SIZE 8U
 #define OPENCLOUD_CLUSTER_SESSION_HEADER_SIZE 40U
+#define OPENCLOUD_MESSAGE_CLUSTER_SESSION_CHALLENGE 0x01F0U
 
 typedef enum opencloud_cluster_session_result {
     OPENCLOUD_CLUSTER_SESSION_OK = 0,
@@ -38,6 +40,11 @@ opencloud_cluster_session_result opencloud_cluster_session_init(
 opencloud_cluster_session_result opencloud_cluster_session_accept_challenge(
     opencloud_cluster_session *session,
     const unsigned char challenge[OPENCLOUD_CLUSTER_SESSION_CHALLENGE_SIZE]);
+/* Server sends a fresh challenge; client adopts it over authenticated TLS. */
+opencloud_cluster_session_result opencloud_cluster_session_server_handshake(
+    opencloud_tls_channel *channel, opencloud_cluster_session *session);
+opencloud_cluster_session_result opencloud_cluster_session_client_handshake(
+    opencloud_tls_channel *channel, opencloud_cluster_session *session);
 /* Encodes challenge || sequence(big-endian) || payload into caller storage. */
 opencloud_cluster_session_result opencloud_cluster_session_encode(
     opencloud_cluster_session *session, const void *payload, size_t payload_length,
