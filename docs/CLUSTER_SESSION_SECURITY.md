@@ -14,13 +14,13 @@ This design addresses replay of previously valid cluster application frames acro
 
 It does not protect a compromised node or private key, prevent an authorized worker from lying about its own inventory, provide Byzantine consensus, or make the coordinator highly available. TLS continues to protect confidentiality and integrity in transit. The protocol challenge is not a replacement for TLS.
 
-## Session envelope (planned protocol revision)
+## Versioned session envelope
 
 The legacy cluster message payloads were version-1 fixed-width records with no freshness field. The current implementation now wraps every coordinator/agent application payload in a per-TLS-connection session envelope:
 
 | Field | Size | Purpose |
 |---|---:|---|
-| Session challenge | 32 bytes | Coordinator-generated cryptographically random value, unique per accepted TLS connection |
+| Envelope version | 2 bytes | Fixed version 1, network byte order; unknown versions are rejected |\n| Session challenge | 32 bytes | Coordinator-generated cryptographically random value, unique per accepted TLS connection |
 | Sequence number | 8 bytes | Unsigned monotonically increasing per-direction message counter, network byte order |
 | Application payload | bounded | Existing JOIN, HEARTBEAT, LEAVE, or INVENTORY payload |
 
@@ -42,19 +42,19 @@ Authentication resolves the TLS certificate fingerprint to exactly one approved 
 - observer: may receive explicitly public/read-only cluster information; cannot change membership or inventory.
 - operator: reserved for separately authenticated operator tooling; not implicitly granted to a worker certificate.
 
-Unknown roles and unknown message types fail closed. The core membership and inventory apply functions enforce the worker role, so callers cannot bypass authorization by skipping the service dispatcher. A worker may not claim another node ID, change its own role, approve peers, mutate trust, or invoke workload lifecycle operations. Role assignment is local coordinator policy, not a role asserted in a network payload. The trust/authorization file format must be versioned, strict, owner-protected, and reject duplicate identities or unknown role names.
+Unknown roles and unknown message types fail closed. The core membership and inventory apply functions enforce the worker role, so callers cannot bypass authorization by skipping the service dispatcher. A worker may not claim another node ID, change its own role, approve peers, mutate trust, or invoke workload lifecycle operations. Role assignment is local coordinator policy, not a role asserted in a network payload. The trust/authorization file format is versioned, strict, owner-protected, and rejects duplicate identities or unknown role names.
 
 Remote workload control requires a separate authorization review and explicit permissions for submit, start, stop, inspect, logs, and delete. No role receives those permissions by default. Workload requests must additionally be scoped to an approved target node and validated workload specification; arbitrary shell strings remain prohibited.
 
 ## Migration and compatibility
 
-The current cluster service is an early protocol implementation with no negotiation. The security revision must define a new cluster envelope version and reject legacy cluster frames unless an operator explicitly enables a temporary compatibility mode. Compatibility mode must be visibly unsafe for replay-sensitive deployments and must never be enabled silently.
+The current cluster service is an early protocol implementation with no capability negotiation. The session envelope carries its own explicit version and rejects unknown versions; legacy unwrapped application frames are rejected. There is no silent downgrade or compatibility mode.
 
-The trust registry migration must preserve existing approved certificate fingerprints while assigning the least-privileged worker role. Migration must be atomic and must reject malformed or ambiguous records. A failed migration must not partially replace the existing trust file.
+The trust registry migration preserves existing approved certificate fingerprints while assigning the least-privileged worker role. Legacy files are read without rewriting them; the next explicit trust save writes OCLDTRUST2 atomically. Malformed or ambiguous records are rejected.
 
 ## Implementation and remaining work
 
-Implemented in the current branch: 32-byte cryptographic challenge generation, challenge exchange over the authenticated TLS channel, a 40-byte challenge-plus-sequence envelope, constant-time challenge comparison, strict per-connection receive sequencing, and wrapping of JOIN, HEARTBEAT, LEAVE, and INVENTORY on both coordinator receive paths. A focused unit test covers duplicate sequence rejection and replay across a new challenge. The existing cluster service integration test exercises the real TLS coordinator/agent exchange. Also implemented: worker/observer/operator roles, OCLDTRUST2 persistence, legacy trust-file migration to worker, and core-level rejection of unauthorized membership and inventory operations. These changes are not considered validated until the full CI matrix passes.
+Implemented in the current branch: 32-byte cryptographic challenge generation, challenge exchange over the authenticated TLS channel, a 42-byte versioned envelope (2-byte version, 32-byte challenge, 8-byte sequence), constant-time challenge comparison, strict per-connection receive sequencing, and wrapping of JOIN, HEARTBEAT, LEAVE, and INVENTORY on both coordinator receive paths. A focused unit test covers duplicate sequence rejection and replay across a new challenge. The existing cluster service integration test exercises the real TLS coordinator/agent exchange. Also implemented: worker/observer/operator roles, OCLDTRUST2 persistence, legacy trust-file migration to worker, and core-level rejection of unauthorized membership and inventory operations. These changes are not considered validated until the full CI matrix passes.
 
 Still outstanding: a formal protocol version negotiation/catalogue; symmetric server-to-agent sequence use when server-originated application messages are introduced; comprehensive fault-injection tests for challenge generation failure and malformed envelopes; and a separate authorization review before any future remote workload-control messages.
 
