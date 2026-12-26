@@ -13,7 +13,8 @@
 #include <time.h>
 #include <unistd.h>
 
-static atomic_int running = 1;
+static atomic_int server_running = 1;
+static atomic_int agents_running = 1;
 
 typedef struct server_args {
     const char *port;
@@ -33,10 +34,16 @@ typedef struct agent_args {
     int result;
 } agent_args;
 
-static int should_continue(void *context)
+static int server_should_continue(void *context)
 {
     (void)context;
-    return atomic_load(&running) != 0;
+    return atomic_load(&server_running) != 0;
+}
+
+static int agent_should_continue(void *context)
+{
+    (void)context;
+    return atomic_load(&agents_running) != 0;
 }
 
 static void pause_ms(long milliseconds)
@@ -64,7 +71,7 @@ static void *server_main(void *opaque)
     server_args *args = (server_args *)opaque;
     args->result = opencloud_cluster_serve("127.0.0.1", args->port,
         args->identity, args->trust, args->bundle, args->snapshot,
-        8U, should_continue, NULL);
+        8U, server_should_continue, NULL);
     return NULL;
 }
 
@@ -73,7 +80,7 @@ static void *agent_main(void *opaque)
     agent_args *args = (agent_args *)opaque;
     args->result = opencloud_cluster_agent_run("127.0.0.1", args->port,
         args->identity, args->coordinator_cert, args->coordinator_fp,
-        args->id, 1U, should_continue, NULL);
+        args->id, 1U, agent_should_continue, NULL);
     return NULL;
 }
 
@@ -141,7 +148,8 @@ int main(void)
     server.bundle = bundle_path;
     server.snapshot = snapshot_path;
     server.result = -1;
-    atomic_store(&running, 1);
+    atomic_store(&server_running, 1);
+    atomic_store(&agents_running, 1);
     assert(pthread_create(&server_thread, NULL, server_main, &server) == 0);
     pause_ms(250L);
 
@@ -162,7 +170,20 @@ int main(void)
     pause_ms(1000L);
     refresh_window_start = time(NULL);
     pause_ms(5500L);
-    atomic_store(&running, 0);
+
+    /* Simulate coordinator process loss while agents remain active. The new
+     * coordinator must load trust/inventory, reset volatile leases, and accept
+     * fresh TLS sessions after the agents' reconnect backoff. */
+    atomic_store(&server_running, 0);
+    assert(pthread_join(server_thread, NULL) == 0);
+    assert(server.result == 0);
+    server.result = -1;
+    atomic_store(&server_running, 1);
+    assert(pthread_create(&server_thread, NULL, server_main, &server) == 0);
+    pause_ms(3000L);
+
+    atomic_store(&agents_running, 0);
+    atomic_store(&server_running, 0);
     assert(pthread_join(worker_a_thread, NULL) == 0);
     assert(pthread_join(worker_b_thread, NULL) == 0);
     assert(worker_a.result == 0);
