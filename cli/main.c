@@ -371,6 +371,7 @@ static int run_workload_command(int argc, char **argv)
     else if (strcmp(argv[2], "inspect") == 0) operation = OPENCLOUD_WORKLOAD_RPC_INSPECT;
     else if (strcmp(argv[2], "logs") == 0) operation = OPENCLOUD_WORKLOAD_RPC_LOGS;
     else if (strcmp(argv[2], "list") == 0) operation = OPENCLOUD_WORKLOAD_RPC_LIST;
+    else if (strcmp(argv[2], "delete") == 0) operation = OPENCLOUD_WORKLOAD_RPC_DELETE;
     else return 2;
     if (strcmp(argv[2], "submit") != 0) {
         request.operation = (uint32_t)operation;
