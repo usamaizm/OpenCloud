@@ -138,6 +138,19 @@ int main(void)
         assert(snapshot.peers[0].logical_cpu_count == 8U);
         assert(snapshot.peers[0].memory_bytes == 17179869184ULL);
         assert(strcmp(snapshot.peers[0].operating_system, "Linux") == 0);
+#if defined(_WIN32)
+        assert(SetNamedSecurityInfoA("opencloud-cluster-snapshot.db", SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION, NULL, NULL, NULL, NULL) == ERROR_SUCCESS);
+        assert(opencloud_cluster_snapshot_load("opencloud-cluster-snapshot.db", &snapshot) ==
+            OPENCLOUD_CLUSTER_ERROR_PROTOCOL);
+#else
+        (void)remove("opencloud-cluster-snapshot-link.db");
+        assert(symlink("opencloud-cluster-snapshot.db",
+            "opencloud-cluster-snapshot-link.db") == 0);
+        assert(opencloud_cluster_snapshot_load("opencloud-cluster-snapshot-link.db", &snapshot) ==
+            OPENCLOUD_CLUSTER_ERROR_PROTOCOL);
+        assert(remove("opencloud-cluster-snapshot-link.db") == 0);
+#endif
         /* Saving over an existing destination must replace it without a gap. */
         assert(opencloud_cluster_snapshot_save("opencloud-cluster-snapshot.db", &cluster) ==
             OPENCLOUD_CLUSTER_OK);
