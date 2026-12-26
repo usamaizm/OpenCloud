@@ -24,6 +24,7 @@ add_library(opencloud_core STATIC
     src/network/tcp.c
     src/network/protocol.c
     src/cluster/membership.c
+    src/cluster/desired_state.c
     src/cluster/session.c
     src/cluster/service.c
     src/runtime/workload.c
@@ -82,6 +83,11 @@ if(BUILD_TESTING)
     target_link_libraries(opencloud_cluster_tests PRIVATE opencloud_core)
     target_compile_options(opencloud_cluster_tests PRIVATE $<$<C_COMPILER_ID:MSVC>:/UNDEBUG> $<$<NOT:$<C_COMPILER_ID:MSVC>>:-UNDEBUG>)
     add_test(NAME opencloud_cluster_tests COMMAND opencloud_cluster_tests)
+
+    add_executable(opencloud_desired_state_tests tests/test_desired_state.c)
+    target_link_libraries(opencloud_desired_state_tests PRIVATE opencloud_core)
+    target_compile_options(opencloud_desired_state_tests PRIVATE $<$<C_COMPILER_ID:MSVC>:/UNDEBUG> $<$<NOT:$<C_COMPILER_ID:MSVC>>:-UNDEBUG>)
+    add_test(NAME opencloud_desired_state_tests COMMAND opencloud_desired_state_tests)
 
     add_executable(opencloud_cluster_session_tests tests/test_cluster_session.c)
     target_link_libraries(opencloud_cluster_session_tests PRIVATE opencloud_core)
