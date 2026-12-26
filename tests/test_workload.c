@@ -9,7 +9,7 @@
 int main(void)
 {
     opencloud_workload_spec spec;
-    opencloud_workload_process process = {0, 0, -1};
+    opencloud_workload_process process = {0, 0, -1, -1, -1};
     opencloud_workload_result result;
     int running = 1;
     int exit_code = -1;
