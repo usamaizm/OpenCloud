@@ -555,8 +555,7 @@ opencloud_cluster_result opencloud_cluster_approve_peer(
     size_t i;
     opencloud_cluster_peer *peer = NULL;
     if (cluster == NULL || node_id == NULL || fingerprint == NULL ||
-        strlen(node_id) == 0U || strlen(node_id) >= OPENCLOUD_CLUSTER_NODE_ID_SIZE ||
-        strlen(fingerprint) == 0U || strlen(fingerprint) >= OPENCLOUD_CLUSTER_FINGERPRINT_SIZE)
+        !valid_node_id(node_id) || !valid_fingerprint(fingerprint))
         return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
     for (i = 0U; i < cluster->peer_count; ++i) {
         if (strcmp(cluster->peers[i].node_id, node_id) == 0) {
