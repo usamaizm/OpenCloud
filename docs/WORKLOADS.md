@@ -33,10 +33,10 @@ opencloud workload delete --socket /tmp/opencloud-workloads.sock hello
 On Windows, create a directory under the current user's profile with restrictive NTFS permissions, then use a local pipe name:
 
 ```powershell
-opencloud workload supervisor --socket "\\\\.\\pipe\\OpenCloudWorkloads" --state "$env:LOCALAPPDATA\\OpenCloud\\workloads.state"
-opencloud workload submit --socket "\\\\.\\pipe\\OpenCloudWorkloads" --id hello --exec "$env:WINDIR\\System32\\whoami.exe"
-opencloud workload start --socket "\\\\.\\pipe\\OpenCloudWorkloads" hello
-opencloud workload logs --socket "\\\\.\\pipe\\OpenCloudWorkloads" hello
+opencloud workload supervisor --socket "\\.\pipe\OpenCloudWorkloads" --state "$env:LOCALAPPDATA\OpenCloud\workloads.state"
+opencloud workload submit --socket "\\.\pipe\OpenCloudWorkloads" --id hello --exec "$env:WINDIR\System32\whoami.exe"
+opencloud workload start --socket "\\.\pipe\OpenCloudWorkloads" hello
+opencloud workload logs --socket "\\.\pipe\OpenCloudWorkloads" hello
 ```
 
 Arguments are passed as individual argv entries; no shell expansion or quoting occurs. Repeat `--arg` to supply more arguments. Optional `--cpu SEC` and `--memory BYTES` configure process limits. The supervisor refreshes active workloads and drains their combined stdout/stderr into a 4 KiB per-workload buffer; excess output is discarded and reported as truncated. Logs are retained in the state snapshot.
