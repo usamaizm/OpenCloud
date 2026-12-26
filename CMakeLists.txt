@@ -40,7 +40,7 @@ target_include_directories(opencloud_core PUBLIC
 target_compile_features(opencloud_core PUBLIC c_std_17)
 target_link_libraries(opencloud_core PUBLIC OpenSSL::Crypto OpenSSL::SSL Threads::Threads)
 if(WIN32)
-    target_link_libraries(opencloud_core PUBLIC ws2_32)
+    target_link_libraries(opencloud_core PUBLIC ws2_32 advapi32)
 endif()
 
 if(MSVC)
@@ -58,6 +58,12 @@ if(BUILD_TESTING)
         target_link_libraries(opencloud_workload_windows_tests PRIVATE opencloud_core)
         target_compile_options(opencloud_workload_windows_tests PRIVATE $<$<C_COMPILER_ID:MSVC>:/UNDEBUG> $<$<NOT:$<C_COMPILER_ID:MSVC>>:-UNDEBUG>)
         add_test(NAME opencloud_workload_windows_tests COMMAND opencloud_workload_windows_tests)
+
+        add_executable(opencloud_workload_service_windows_tests tests/test_workload_service_windows.c)
+        target_link_libraries(opencloud_workload_service_windows_tests PRIVATE opencloud_core)
+        target_compile_options(opencloud_workload_service_windows_tests PRIVATE $<$<C_COMPILER_ID:MSVC>:/UNDEBUG> $<$<NOT:$<C_COMPILER_ID:MSVC>>:-UNDEBUG>)
+        add_test(NAME opencloud_workload_service_windows_tests COMMAND opencloud_workload_service_windows_tests)
+        set_tests_properties(opencloud_workload_service_windows_tests PROPERTIES TIMEOUT 30)
     endif()
 
     add_executable(opencloud_core_tests tests/test_core.c)
