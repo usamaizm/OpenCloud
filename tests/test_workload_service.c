@@ -3,6 +3,7 @@
 #include "opencloud/workload_service.h"
 
 #include <assert.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdatomic.h>
@@ -158,6 +159,26 @@ int main(void)
     atomic_store(&service.running, 0);
     assert(pthread_join(thread, NULL) == 0);
     assert(service.result == 0);
+    {
+        unsigned char header[24];
+        int state_fd = open(state_path, O_RDONLY);
+        assert(state_fd >= 0);
+        assert(read(state_fd, header, sizeof(header)) == (ssize_t)sizeof(header));
+        close(state_fd);
+        assert(memcmp(header, "OCLDWS2", 8U) == 0);
+        assert(header[8] == 2U && header[9] == 0U &&
+               header[10] == 0U && header[11] == 0U);
+        assert(header[16] == 0x7cU && header[17] == 0x24U &&
+               header[18] == 0U && header[19] == 0U);
+        state_fd = open(state_path, O_WRONLY | O_APPEND);
+        assert(state_fd >= 0);
+        assert(write(state_fd, "x", 1U) == 1);
+        close(state_fd);
+        /* The loader must reject trailing bytes instead of accepting a
+         * partially understood or extended snapshot. */
+        assert(opencloud_workload_supervisor_run(
+            socket_path, state_path, keep_running, &service) == 1);
+    }
     free(response);
     (void)unlink(state_path);
     { char lock_path[300]; (void)snprintf(lock_path, sizeof(lock_path), "%s.lock", state_path); (void)unlink(lock_path); }
