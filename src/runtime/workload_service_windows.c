@@ -401,7 +401,7 @@ int opencloud_workload_supervisor_run(const char *pipe_path,const char *state_pa
         unsigned long hash=2166136261UL;
         DWORD full_length;
         wchar_t *canonical_path;
-        const wchar_t *p;
+        wchar_t *p;
         full_length=GetFullPathNameW(state_name,0U,NULL,NULL);
         if(full_length==0U)goto done;
         canonical_path=(wchar_t *)calloc((size_t)full_length+1U,sizeof(wchar_t));
@@ -411,7 +411,7 @@ int opencloud_workload_supervisor_run(const char *pipe_path,const char *state_pa
             goto done;
         }
         for(p=canonical_path;*p;++p){
-            if(*p==L'/')* (wchar_t *)p=L'\\';
+            if(*p==L'/')*p=L'\\';
         }
         (void)CharUpperBuffW(canonical_path,(DWORD)wcslen(canonical_path));
         for(p=canonical_path;*p;++p){hash^=(unsigned long)(*p);hash*=16777619UL;}
