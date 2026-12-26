@@ -91,3 +91,10 @@ observer-a=11:22:...:99|observer
 ```
 
 The fingerprints shown above are illustrative only. Supported role names are exactly `worker`, `observer`, and `operator`. Operators should edit the owner-protected trust file only while the coordinator is stopped, preserve the exact format, and restrict the file to the coordinator account. A legacy headerless `node-id=fingerprint` file loads with every identity assigned `worker`; the next trust save rewrites it in version 2. Unknown roles, duplicate node IDs, malformed records, and extra fields are rejected.
+
+
+## Coordinator restart and recovery
+
+The coordinator restores the operator-approved trust registry first, then loads the last-known inventory snapshot only for identities already present in that registry. Before opening the listener it calls `opencloud_cluster_recover()`: every peer's volatile state becomes `APPROVED` and its monotonic `last_seen_seconds` is cleared. Last-known OS, architecture, CPU, and memory inventory is retained for display and future scheduling inputs, but is not evidence that a worker is currently connected. No TCP/TLS connection, session challenge, sequence counter, or heartbeat lease survives a coordinator process restart. Workers must establish a new mutually authenticated TLS connection, complete a fresh challenge handshake, and send JOIN before inventory updates or heartbeat activity are accepted. This is single-coordinator process recovery, not high availability or consensus; concurrent coordinators sharing these files are unsupported.
+
+A unit test seeds an ONLINE peer with a nonzero monotonic timestamp, invokes recovery, and verifies the peer returns to APPROVED with a cleared timestamp while its last-known inventory remains intact.
