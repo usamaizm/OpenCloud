@@ -83,10 +83,6 @@ See [ARCHITECTURE.md](ARCHITECTURE.md), [DEPLOYMENT_MODEL.md](DEPLOYMENT_MODEL.m
 
 See [ROADMAP.md](ROADMAP.md). In particular, automated enrollment, role-based authorization, rotation/revocation, replay protection, and production-grade service lifecycle remain unfinished.
 
-## Ecosystem
-
-OpenCloud must stand on its own. Future integrations with OpenOS, FreeOS, AIOS, AIDB, AIID, AGI, and OpenC are optional and not implied to exist.
-
 ## Contributing and security
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Do not expose experimental deployments to untrusted networks.
