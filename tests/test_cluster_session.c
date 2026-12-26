@@ -10,10 +10,10 @@ int main(void)
     opencloud_cluster_session worker;
     opencloud_cluster_session next_connection;
     unsigned char envelope[128];
-    unsigned char old_envelope[128];
+    unsigned char old_envelopes[4][128];
+    size_t old_envelope_lengths[4] = {0U, 0U, 0U, 0U};
     unsigned char output[32];
     size_t envelope_length = 0U;
-    size_t old_envelope_length = 0U;
     size_t output_length = 0U;
     static const char payload[] = "heartbeat";
 
@@ -54,8 +54,8 @@ int main(void)
                 OPENCLOUD_CLUSTER_SESSION_OK);
             assert(output_length == sizeof(message_payload));
             assert(memcmp(output, message_payload, sizeof(message_payload)) == 0);
-            (void)memcpy(old_envelope, envelope, envelope_length);
-            old_envelope_length = envelope_length;
+            (void)memcpy(old_envelopes[i], envelope, envelope_length);
+            old_envelope_lengths[i] = envelope_length;
         }
     }
 
@@ -77,9 +77,15 @@ int main(void)
         OPENCLOUD_CLUSTER_SESSION_OK);
     assert(memcmp(coordinator.challenge, next_connection.challenge,
         OPENCLOUD_CLUSTER_SESSION_CHALLENGE_SIZE) != 0);
-    assert(opencloud_cluster_session_decode(&next_connection, old_envelope,
-        old_envelope_length, output, sizeof(output), &output_length) ==
-        OPENCLOUD_CLUSTER_SESSION_ERROR_REPLAY);
+    {
+        unsigned int i;
+        for (i = 0U; i < 4U; ++i) {
+            assert(opencloud_cluster_session_decode(&next_connection,
+                old_envelopes[i], old_envelope_lengths[i], output,
+                sizeof(output), &output_length) ==
+                OPENCLOUD_CLUSTER_SESSION_ERROR_REPLAY);
+        }
+    }
 
     /* Sequence numbers must be exact and payloads remain hidden on failure. */
     assert(opencloud_cluster_session_accept_challenge(&worker,
