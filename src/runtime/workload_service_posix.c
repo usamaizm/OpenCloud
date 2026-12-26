@@ -16,30 +16,67 @@
 #include <time.h>
 #include <unistd.h>
 
-#define STATE_VERSION 1U
-#define STATE_MAGIC "OCLDWS1"
+#define STATE_VERSION 2U
+#define STATE_MAGIC "OCLDWS2"
 #define RPC_MAGIC "OCLDWR1"
+#define STATE_HEADER_SIZE 24U
+#define STATE_SPEC_SIZE (4U + OPENCLOUD_WORKLOAD_ID_SIZE + OPENCLOUD_WORKLOAD_PATH_SIZE + OPENCLOUD_WORKLOAD_PATH_SIZE + 4U + (OPENCLOUD_WORKLOAD_MAX_ARGS * OPENCLOUD_WORKLOAD_ARG_SIZE) + 4U + 8U)
+#define STATE_RECORD_SIZE (STATE_SPEC_SIZE + 4U + 4U + 8U + 8U + 8U + 4U + 4U + OPENCLOUD_WORKLOAD_OUTPUT_CAPACITY)
 
-typedef struct workload_disk_header {
-    char magic[8];
-    uint32_t version;
-    uint32_t count;
-    uint32_t record_size;
-    uint32_t reserved;
-} workload_disk_header;
+static void put_u32(unsigned char *p, uint32_t value)
+{
+    p[0] = (unsigned char)value;
+    p[1] = (unsigned char)(value >> 8U);
+    p[2] = (unsigned char)(value >> 16U);
+    p[3] = (unsigned char)(value >> 24U);
+}
 
-typedef struct workload_disk_record {
-    opencloud_workload_spec spec;
-    uint32_t state;
-    int32_t exit_code;
-    uint64_t submitted_at;
-    uint64_t started_at;
-    uint64_t finished_at;
-    uint32_t output_size;
-    uint32_t output_truncated;
-    char output[OPENCLOUD_WORKLOAD_OUTPUT_CAPACITY];
-} workload_disk_record;
+static uint32_t get_u32(const unsigned char *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8U) |
+           ((uint32_t)p[2] << 16U) | ((uint32_t)p[3] << 24U);
+}
 
+static void put_u64(unsigned char *p, uint64_t value)
+{
+    unsigned int i;
+    for (i = 0U; i < 8U; ++i) p[i] = (unsigned char)(value >> (i * 8U));
+}
+
+static uint64_t get_u64(const unsigned char *p)
+{
+    uint64_t value = 0U;
+    unsigned int i;
+    for (i = 0U; i < 8U; ++i) value |= (uint64_t)p[i] << (i * 8U);
+    return value;
+}
+
+static void encode_spec(unsigned char *p, const opencloud_workload_spec *spec)
+{
+    size_t offset = 0U;
+    put_u32(p + offset, spec->version); offset += 4U;
+    (void)memcpy(p + offset, spec->workload_id, sizeof(spec->workload_id)); offset += sizeof(spec->workload_id);
+    (void)memcpy(p + offset, spec->executable, sizeof(spec->executable)); offset += sizeof(spec->executable);
+    (void)memcpy(p + offset, spec->working_directory, sizeof(spec->working_directory)); offset += sizeof(spec->working_directory);
+    put_u32(p + offset, spec->argument_count); offset += 4U;
+    (void)memcpy(p + offset, spec->arguments, sizeof(spec->arguments)); offset += sizeof(spec->arguments);
+    put_u32(p + offset, spec->cpu_time_limit_seconds); offset += 4U;
+    put_u64(p + offset, spec->memory_limit_bytes);
+}
+
+static void decode_spec(const unsigned char *p, opencloud_workload_spec *spec)
+{
+    size_t offset = 0U;
+    (void)memset(spec, 0, sizeof(*spec));
+    spec->version = get_u32(p + offset); offset += 4U;
+    (void)memcpy(spec->workload_id, p + offset, sizeof(spec->workload_id)); offset += sizeof(spec->workload_id);
+    (void)memcpy(spec->executable, p + offset, sizeof(spec->executable)); offset += sizeof(spec->executable);
+    (void)memcpy(spec->working_directory, p + offset, sizeof(spec->working_directory)); offset += sizeof(spec->working_directory);
+    spec->argument_count = get_u32(p + offset); offset += 4U;
+    (void)memcpy(spec->arguments, p + offset, sizeof(spec->arguments)); offset += sizeof(spec->arguments);
+    spec->cpu_time_limit_seconds = get_u32(p + offset); offset += 4U;
+    spec->memory_limit_bytes = get_u64(p + offset);
+}
 static int set_cloexec(int fd)
 {
     int flags = fcntl(fd, F_GETFD);
@@ -70,33 +107,37 @@ static uint64_t monotonic_seconds(void)
 static int save_state(const char *path, const opencloud_workload_manager *manager)
 {
     char temporary[sizeof(((struct sockaddr_un *)0)->sun_path) + 256U];
-    workload_disk_header header;
-    workload_disk_record *records;
+    unsigned char header[STATE_HEADER_SIZE];
+    unsigned char *records;
     size_t i;
     int fd;
     int result = -1;
     if (snprintf(temporary, sizeof(temporary), "%s.tmp", path) < 0 ||
-        strlen(path) + 5U >= sizeof(temporary)) return -1;
-    records = (workload_disk_record *)calloc(OPENCLOUD_WORKLOAD_MANAGER_CAPACITY,
-                                              sizeof(*records));
+        strlen(path) + 5U >= sizeof(temporary) ||
+        manager->count > OPENCLOUD_WORKLOAD_MANAGER_CAPACITY) return -1;
+    records = (unsigned char *)calloc(OPENCLOUD_WORKLOAD_MANAGER_CAPACITY, STATE_RECORD_SIZE);
     if (records == NULL) return -1;
     for (i = 0U; i < manager->count; ++i) {
         const opencloud_workload_record *r = &manager->records[i];
-        records[i].spec = r->spec;
-        records[i].state = (uint32_t)r->state;
-        records[i].exit_code = (int32_t)r->exit_code;
-        records[i].submitted_at = r->submitted_at;
-        records[i].started_at = r->started_at;
-        records[i].finished_at = r->finished_at;
-        records[i].output_size = (uint32_t)r->output_size;
-        records[i].output_truncated = (uint32_t)(r->output_truncated != 0);
-        (void)memcpy(records[i].output, r->output, r->output_size);
+        unsigned char *p = records + i * STATE_RECORD_SIZE;
+        size_t offset = STATE_SPEC_SIZE;
+        if (r->output_size > OPENCLOUD_WORKLOAD_OUTPUT_CAPACITY) goto done;
+        encode_spec(p, &r->spec);
+        put_u32(p + offset, (uint32_t)r->state); offset += 4U;
+        put_u32(p + offset, (uint32_t)(int32_t)r->exit_code); offset += 4U;
+        put_u64(p + offset, r->submitted_at); offset += 8U;
+        put_u64(p + offset, r->started_at); offset += 8U;
+        put_u64(p + offset, r->finished_at); offset += 8U;
+        put_u32(p + offset, (uint32_t)r->output_size); offset += 4U;
+        put_u32(p + offset, (uint32_t)(r->output_truncated != 0)); offset += 4U;
+        (void)memcpy(p + offset, r->output, r->output_size);
     }
-    (void)memset(&header, 0, sizeof(header));
-    (void)memcpy(header.magic, STATE_MAGIC, sizeof(STATE_MAGIC));
-    header.version = STATE_VERSION;
-    header.count = (uint32_t)manager->count;
-    header.record_size = (uint32_t)sizeof(workload_disk_record);
+    (void)memset(header, 0, sizeof(header));
+    (void)memcpy(header, STATE_MAGIC, sizeof(STATE_MAGIC));
+    put_u32(header + 8U, STATE_VERSION);
+    put_u32(header + 12U, (uint32_t)manager->count);
+    put_u32(header + 16U, STATE_RECORD_SIZE);
+    put_u32(header + 20U, 0U);
     (void)unlink(temporary);
     fd = open(temporary, O_WRONLY | O_CREAT | O_EXCL
 #ifdef O_NOFOLLOW
@@ -105,8 +146,8 @@ static int save_state(const char *path, const opencloud_workload_manager *manage
               , S_IRUSR | S_IWUSR);
     if (fd < 0) goto done;
     if (fchmod(fd, S_IRUSR | S_IWUSR) == 0 &&
-        io_exact(fd, &header, sizeof(header), 1) == 0 &&
-        io_exact(fd, records, (size_t)header.count * sizeof(*records), 1) == 0 &&
+        io_exact(fd, header, sizeof(header), 1) == 0 &&
+        io_exact(fd, records, manager->count * STATE_RECORD_SIZE, 1) == 0 &&
         fsync(fd) == 0) result = 0;
     if (close(fd) != 0) result = -1;
     if (result == 0 && rename(temporary, path) != 0) result = -1;
@@ -143,9 +184,10 @@ done:
 
 static int load_state(const char *path, opencloud_workload_manager *manager)
 {
-    workload_disk_header header;
-    workload_disk_record *records;
+    unsigned char header[STATE_HEADER_SIZE];
+    unsigned char *records;
     struct stat st;
+    uint32_t count;
     size_t i;
     int fd = open(path, O_RDONLY
 #ifdef O_NOFOLLOW
@@ -155,45 +197,51 @@ static int load_state(const char *path, opencloud_workload_manager *manager)
     if (fd < 0) return errno == ENOENT ? 0 : -1;
     if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
         st.st_uid != geteuid() || (st.st_mode & (S_IRWXG | S_IRWXO)) != 0 ||
-        io_exact(fd, &header, sizeof(header), 0) != 0 ||
-        memcmp(header.magic, STATE_MAGIC, sizeof(STATE_MAGIC)) != 0 ||
-        header.version != STATE_VERSION ||
-        header.record_size != sizeof(workload_disk_record) ||
-        header.count > OPENCLOUD_WORKLOAD_MANAGER_CAPACITY) {
+        io_exact(fd, header, sizeof(header), 0) != 0 ||
+        memcmp(header, STATE_MAGIC, sizeof(STATE_MAGIC)) != 0 ||
+        get_u32(header + 8U) != STATE_VERSION ||
+        get_u32(header + 16U) != STATE_RECORD_SIZE ||
+        get_u32(header + 20U) != 0U) {
         close(fd);
         return -1;
     }
-    records = (workload_disk_record *)calloc(OPENCLOUD_WORKLOAD_MANAGER_CAPACITY,
-                                              sizeof(*records));
-    if (records == NULL) { close(fd); return -1; }
-    if (io_exact(fd, records, (size_t)header.count * sizeof(*records), 0) != 0) {
-        free(records); close(fd); return -1;
+    count = get_u32(header + 12U);
+    if (count > OPENCLOUD_WORKLOAD_MANAGER_CAPACITY ||
+        st.st_size != (off_t)(STATE_HEADER_SIZE + (size_t)count * STATE_RECORD_SIZE)) {
+        close(fd);
+        return -1;
     }
-    {
-        unsigned char extra;
-        ssize_t n;
-        do { n = read(fd, &extra, 1U); } while (n < 0 && errno == EINTR);
-        if (n != 0) { free(records); close(fd); return -1; }
+    records = (unsigned char *)calloc(count == 0U ? 1U : count, STATE_RECORD_SIZE);
+    if (records == NULL) { close(fd); return -1; }
+    if (io_exact(fd, records, (size_t)count * STATE_RECORD_SIZE, 0) != 0) {
+        free(records); close(fd); return -1;
     }
     close(fd);
     opencloud_workload_manager_init(manager);
-    for (i = 0U; i < header.count; ++i) {
+    for (i = 0U; i < count; ++i) {
+        const unsigned char *p = records + i * STATE_RECORD_SIZE;
         opencloud_workload_record *r = &manager->records[i];
-        if (records[i].state < OPENCLOUD_WORKLOAD_STATE_ACCEPTED ||
-            records[i].state > OPENCLOUD_WORKLOAD_STATE_STOPPED ||
-            records[i].output_size > OPENCLOUD_WORKLOAD_OUTPUT_CAPACITY ||
-            opencloud_workload_validate(&records[i].spec) != OPENCLOUD_WORKLOAD_OK) {
+        size_t offset = STATE_SPEC_SIZE;
+        uint32_t state;
+        uint32_t truncated;
+        decode_spec(p, &r->spec);
+        state = get_u32(p + offset); offset += 4U;
+        r->exit_code = (int32_t)get_u32(p + offset); offset += 4U;
+        r->submitted_at = get_u64(p + offset); offset += 8U;
+        r->started_at = get_u64(p + offset); offset += 8U;
+        r->finished_at = get_u64(p + offset); offset += 8U;
+        r->output_size = get_u32(p + offset); offset += 4U;
+        truncated = get_u32(p + offset); offset += 4U;
+        if (state < OPENCLOUD_WORKLOAD_STATE_ACCEPTED ||
+            state > OPENCLOUD_WORKLOAD_STATE_STOPPED ||
+            r->output_size > OPENCLOUD_WORKLOAD_OUTPUT_CAPACITY ||
+            truncated > 1U ||
+            opencloud_workload_validate(&r->spec) != OPENCLOUD_WORKLOAD_OK) {
             free(records); return -1;
         }
-        r->spec = records[i].spec;
-        r->state = (opencloud_workload_state)records[i].state;
-        r->exit_code = (int)records[i].exit_code;
-        r->submitted_at = records[i].submitted_at;
-        r->started_at = records[i].started_at;
-        r->finished_at = records[i].finished_at;
-        r->output_size = records[i].output_size;
-        r->output_truncated = records[i].output_truncated != 0U;
-        (void)memcpy(r->output, records[i].output, r->output_size);
+        r->state = (opencloud_workload_state)state;
+        r->output_truncated = (int)truncated;
+        (void)memcpy(r->output, p + offset, r->output_size);
         if (r->state == OPENCLOUD_WORKLOAD_STATE_RUNNING) {
             /* Never signal a persisted PID: it may now belong to another process. */
             r->state = OPENCLOUD_WORKLOAD_STATE_FAILED;
@@ -201,7 +249,7 @@ static int load_state(const char *path, opencloud_workload_manager *manager)
             r->finished_at = 0U;
         }
     }
-    manager->count = header.count;
+    manager->count = count;
     free(records);
     return 0;
 }
