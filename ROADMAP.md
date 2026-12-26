@@ -101,4 +101,5 @@ Do not claim universal platform support because the code compiles. Publish a tes
 - [ ] Durable enrollment automation, authorization roles, and network service hardening.
 - [x] Authenticated periodic node inventory reporting (OS, architecture, CPU count, physical memory) retained in coordinator memory and persisted as snapshots.
 - [x] Persistent inventory snapshots validated against approved node identities.
-- [x] Periodic inventory refresh (every five heartbeats, capped at one hour); [ ] resource-delta reporting.
+- [x] Periodic inventory refresh (every five heartbeats, capped at one hour).
+- [ ] Resource-delta reporting.
