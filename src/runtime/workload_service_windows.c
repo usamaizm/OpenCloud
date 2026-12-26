@@ -483,8 +483,27 @@ int opencloud_workload_client_call(const char *pipe_path,
     int result=-1;
     BYTE ack=0U;
     if(!name||!is_local_pipe(name)||!request||!response){free(name);return -1;}
-    if(WaitNamedPipeW(name,3000U)){
-        pipe=CreateFileW(name,GENERIC_READ|GENERIC_WRITE,0,NULL,OPEN_EXISTING,0,NULL);
+    {
+        ULONGLONG deadline=GetTickCount64()+3000U;
+        pipe=INVALID_HANDLE_VALUE;
+        while(GetTickCount64()<deadline){
+            if(!WaitNamedPipeW(name,100U)){
+                DWORD error=GetLastError();
+                if(error!=ERROR_FILE_NOT_FOUND&&error!=ERROR_SEM_TIMEOUT&&
+                   error!=ERROR_PIPE_BUSY)break;
+                Sleep(10U);
+                continue;
+            }
+            pipe=CreateFileW(name,GENERIC_READ|GENERIC_WRITE,0,NULL,
+                             OPEN_EXISTING,0,NULL);
+            if(pipe!=INVALID_HANDLE_VALUE)break;
+            {
+                DWORD error=GetLastError();
+                if(error!=ERROR_FILE_NOT_FOUND&&error!=ERROR_PIPE_BUSY&&
+                   error!=ERROR_PIPE_NOT_CONNECTED)break;
+            }
+            Sleep(10U);
+        }
         if(pipe!=INVALID_HANDLE_VALUE){
             if(write_exact(pipe,request,(DWORD)sizeof(*request))==0&&
                read_exact(pipe,response,(DWORD)sizeof(*response))==0&&
