@@ -13,6 +13,7 @@ int main(void)
     char system_directory[MAX_PATH + 1U];
     char output[1024];
     size_t received = 0U;
+    size_t total_received = 0U;
     DWORD directory_length;
     int running = 1;
     int exit_code = -1;
@@ -30,12 +31,15 @@ int main(void)
     assert(opencloud_workload_start(&spec, &process) == OPENCLOUD_WORKLOAD_OK);
     for (attempts = 0U; attempts < 500U && running; ++attempts) {
         assert(opencloud_workload_read_output(&process, output, sizeof(output), &received) == OPENCLOUD_WORKLOAD_OK);
+        total_received += received;
         assert(opencloud_workload_poll(&process, &running, &exit_code) == OPENCLOUD_WORKLOAD_OK);
         if (running) Sleep(10U);
     }
     assert(running == 0);
     assert(exit_code == 0);
     assert(opencloud_workload_read_output(&process, output, sizeof(output), &received) == OPENCLOUD_WORKLOAD_OK);
+    total_received += received;
+    assert(total_received != 0U);
     (void)puts("OpenCloud Windows workload tests passed.");
     return 0;
 }
