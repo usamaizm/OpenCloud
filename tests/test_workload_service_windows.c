@@ -5,20 +5,19 @@
 #include <windows.h>
 #include <assert.h>
 #include <stdio.h>
-#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 
 typedef struct service_context {
     const char *pipe_path;
     const char *state_path;
-    atomic_int running;
+    volatile LONG running;
     int result;
 } service_context;
 
 static int keep_running(void *context)
 {
-    return atomic_load(&((service_context *)context)->running) != 0;
+    return InterlockedCompareExchange(&((service_context *)context)->running,0,0) != 0;
 }
 static DWORD WINAPI service_thread(LPVOID context)
 {
@@ -73,7 +72,7 @@ int main(void)
     memset(&service,0,sizeof(service));
     service.pipe_path=pipe_path;
     service.state_path=state_path;
-    atomic_init(&service.running,1);
+    InterlockedExchange(&service.running,1);
     response=(opencloud_workload_rpc_response *)calloc(1U,sizeof(*response));
     assert(response!=NULL);
     thread=CreateThread(NULL,0U,service_thread,&service,0U,NULL);
@@ -124,12 +123,12 @@ int main(void)
     assert(opencloud_workload_client_call(pipe_path,&request,response)==0);
     assert(response->result==OPENCLOUD_WORKLOAD_MANAGER_OK);
 
-    atomic_store(&service.running,0);
+    InterlockedExchange(&service.running,0);
     assert(WaitForSingleObject(thread,10000U)==WAIT_OBJECT_0);
     assert(service.result==0);
     CloseHandle(thread);
 
-    atomic_store(&service.running,1);
+    InterlockedExchange(&service.running,1);
     thread=CreateThread(NULL,0U,service_thread,&service,0U,NULL);
     assert(thread!=NULL);
     request_init(&request,OPENCLOUD_WORKLOAD_RPC_LIST);
