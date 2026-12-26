@@ -51,7 +51,7 @@ Remote workload control requires a separate authorization review and explicit pe
 
 The current cluster service is an early protocol implementation with no capability negotiation. The session envelope carries its own explicit version and rejects unknown versions; legacy unwrapped application frames are rejected. There is no silent downgrade or compatibility mode.
 
-The trust registry migration preserves existing approved certificate fingerprints while assigning the least-privileged worker role. Legacy files are read without rewriting them; the next explicit trust save writes OCLDTRUST2. POSIX uses rename-based replacement; the current Windows trust-save path removes the old file before rename and therefore has a replacement gap that must be hardened before treating Windows trust updates as atomic. Malformed or ambiguous records are rejected.
+The trust registry migration preserves existing approved certificate fingerprints while assigning the least-privileged worker role. Legacy files are read without rewriting them; the next explicit trust save writes OCLDTRUST2. POSIX uses same-directory rename-based replacement. Windows converts the UTF-8 paths to UTF-16 and uses `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH`, avoiding the previous remove-then-rename gap. The temporary file is created exclusively before replacement. Malformed or ambiguous records are rejected.
 
 ## Implementation and remaining work
 
