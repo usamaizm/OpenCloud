@@ -5,6 +5,9 @@
 #include <windows.h>
 #include <sddl.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <wchar.h>
+#include <aclapi.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -118,6 +121,53 @@ static void decode_spec(const BYTE *p, opencloud_workload_spec *s)
     s->memory_limit_bytes=get64(p+o);
 }
 
+static int validate_private_file(HANDLE file)
+{
+    HANDLE token=NULL;
+    DWORD needed=0U;
+    TOKEN_USER *user=NULL;
+    PSID owner=NULL,system_sid=NULL,owner_rights_sid=NULL;
+    PACL dacl=NULL;
+    PSECURITY_DESCRIPTOR descriptor=NULL;
+    BOOL present=FALSE,defaulted=FALSE;
+    ACL_SIZE_INFORMATION acl_info;
+    DWORD i;
+    int result=-1;
+    if(GetSecurityInfo(file,SE_FILE_OBJECT,
+        OWNER_SECURITY_INFORMATION|DACL_SECURITY_INFORMATION,
+        &owner,NULL,&dacl,NULL,&descriptor)!=ERROR_SUCCESS)goto done;
+    if(!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token))goto done;
+    (void)GetTokenInformation(token,TokenUser,NULL,0U,&needed);
+    if(needed==0U)goto done;
+    user=(TOKEN_USER *)malloc(needed);
+    if(!user||!GetTokenInformation(token,TokenUser,user,needed,&needed))goto done;
+    if(!EqualSid(owner,user->User.Sid))goto done;
+    if(!GetSecurityDescriptorDacl(descriptor,&present,&dacl,&defaulted)||
+       !present||dacl==NULL||
+       !GetAclInformation(dacl,&acl_info,sizeof(acl_info),AclSizeInformation))goto done;
+    if(!ConvertStringSidToSidW(L"S-1-5-18",&system_sid)||
+       !ConvertStringSidToSidW(L"S-1-3-4",&owner_rights_sid))goto done;
+    for(i=0U;i<acl_info.AceCount;++i){
+        void *ace=NULL;
+        ACCESS_ALLOWED_ACE *allowed;
+        PSID sid;
+        if(!GetAce(dacl,i,&ace))goto done;
+        if(((ACE_HEADER *)ace)->AceType!=ACCESS_ALLOWED_ACE_TYPE)goto done;
+        allowed=(ACCESS_ALLOWED_ACE *)ace;
+        sid=(PSID)&allowed->SidStart;
+        if(!EqualSid(sid,user->User.Sid)&&!EqualSid(sid,system_sid)&&
+           !EqualSid(sid,owner_rights_sid))goto done;
+    }
+    result=0;
+done:
+    if(system_sid)LocalFree(system_sid);
+    if(owner_rights_sid)LocalFree(owner_rights_sid);
+    if(descriptor)LocalFree(descriptor);
+    if(user)free(user);
+    if(token)CloseHandle(token);
+    return result;
+}
+
 static int save_state(const wchar_t *path, const opencloud_workload_manager *m,
                       SECURITY_ATTRIBUTES *sa)
 {
@@ -168,6 +218,14 @@ static int load_state(const wchar_t *path, opencloud_workload_manager *m)
     file=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,
                      FILE_ATTRIBUTE_NORMAL|FILE_FLAG_OPEN_REPARSE_POINT,NULL);
     if(file==INVALID_HANDLE_VALUE)return GetLastError()==ERROR_FILE_NOT_FOUND?0:-1;
+    {
+        BY_HANDLE_FILE_INFORMATION info;
+        if(!GetFileInformationByHandle(file,&info)||
+           (info.dwFileAttributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))!=0U||
+           validate_private_file(file)!=0){
+            CloseHandle(file);return -1;
+        }
+    }
     size=GetFileSize(file,NULL);
     if(size==INVALID_FILE_SIZE||size<STATE_HEADER_SIZE){CloseHandle(file);return -1;}
     data=(BYTE *)malloc(size);
