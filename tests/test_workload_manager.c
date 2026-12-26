@@ -37,6 +37,8 @@ int main(void)
     assert(record->exit_code == 0 && record->finished_at >= record->started_at);
     assert(opencloud_workload_manager_delete(&manager, "managed-true") == OPENCLOUD_WORKLOAD_MANAGER_OK);
     assert(opencloud_workload_manager_find(&manager, "managed-true") == NULL);
+    assert(opencloud_workload_manager_submit(&manager, &spec, 100U) == OPENCLOUD_WORKLOAD_MANAGER_OK);
+    assert(opencloud_workload_manager_delete(&manager, "managed-true") == OPENCLOUD_WORKLOAD_MANAGER_OK);
 
     opencloud_workload_spec_init(&spec);
     (void)snprintf(spec.workload_id, sizeof(spec.workload_id), "managed-sleep");
