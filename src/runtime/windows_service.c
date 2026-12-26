@@ -84,7 +84,7 @@ static DWORD WINAPI service_control(DWORD control, DWORD event_type,
     (void)event_data;
     (void)context;
     if (control == SERVICE_CONTROL_STOP || control == SERVICE_CONTROL_SHUTDOWN) {
-        report_status(SERVICE_STOP_PENDING, NO_ERROR, 1U, 20000U);
+        report_status(SERVICE_STOP_PENDING, NO_ERROR, 1U, 180000U);
         if (g_stop_event != NULL) (void)SetEvent(g_stop_event);
         return NO_ERROR;
     }
@@ -114,7 +114,7 @@ static VOID WINAPI service_main(DWORD argc, LPWSTR *argv)
                                                continue_service, g_stop_event);
     CloseHandle(g_stop_event);
     g_stop_event = NULL;
-    report_status(SERVICE_STOPPED, result == 0 ? NO_ERROR : ERROR_SERVICE_SPECIFIC_ERROR,
+    report_status(SERVICE_STOPPED, result == 0 ? NO_ERROR : ERROR_GEN_FAILURE,
                   0U, 0U);
 }
 
