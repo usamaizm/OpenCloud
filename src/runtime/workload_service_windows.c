@@ -300,6 +300,8 @@ static int handle_request(opencloud_workload_manager *m,
         result=opencloud_workload_manager_start(m,q->workload_id,now_seconds());break;
     case OPENCLOUD_WORKLOAD_RPC_STOP:
         result=opencloud_workload_manager_stop(m,q->workload_id,now_seconds());break;
+    case OPENCLOUD_WORKLOAD_RPC_DELETE:
+        result=opencloud_workload_manager_delete(m,q->workload_id);break;
     case OPENCLOUD_WORKLOAD_RPC_INSPECT:
     case OPENCLOUD_WORKLOAD_RPC_LOGS:
         record=opencloud_workload_manager_find(m,q->workload_id);
@@ -379,7 +381,8 @@ int opencloud_workload_supervisor_run(const char *pipe_path,const char *state_pa
                    handle_request(manager,request,response)==0){
                     if(request->operation==OPENCLOUD_WORKLOAD_RPC_SUBMIT||
                        request->operation==OPENCLOUD_WORKLOAD_RPC_START||
-                       request->operation==OPENCLOUD_WORKLOAD_RPC_STOP)
+                       request->operation==OPENCLOUD_WORKLOAD_RPC_STOP||
+                       request->operation==OPENCLOUD_WORKLOAD_RPC_DELETE)
                         dirty=1;
                     (void)write_exact(pipe,response,(DWORD)sizeof(*response));
                 }
