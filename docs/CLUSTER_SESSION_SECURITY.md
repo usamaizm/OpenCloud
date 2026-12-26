@@ -69,14 +69,14 @@ Still outstanding: a formal protocol version negotiation/catalogue; symmetric se
 7. Role assignment survives trust-registry save/load and migration; malformed roles fail closed.
 8. Existing two-worker reconnect, heartbeat lease, periodic inventory refresh, and shutdown integration tests continue to pass on POSIX and Windows.
 
-## Implementation order
+## Remaining implementation order
 
-1. Implement the versioned session envelope, cryptographic challenge exchange, and per-direction sequence validation.
-2. Add a versioned local role registry and centralized per-message authorization checks.
-3. Add negative integration tests for replay and privilege violations.
-4. Only then design and implement remote workload-control messages.
+1. Complete the cross-platform CI matrix for the envelope, TLS handshake, trust registry migration, role checks, and CLI.
+2. Add fault-injection tests for challenge-generation failure, malformed envelopes, skipped sequence numbers, and captured old message types across reconnects.
+3. Add formal protocol capability negotiation and server-to-agent sequence use before introducing coordinator-originated application messages.
+4. Perform a separate authorization and threat-model review before designing any remote workload-control messages.
 
-Until those steps are implemented and validated, the existing cluster service should be treated as authenticated inventory and membership transport only—not a secure remote administration plane.
+Until the full matrix and remaining negative tests pass, treat the cluster service as a development membership and inventory transport—not a production remote-administration plane.
 
 
 ## Trust registry role format
