@@ -62,12 +62,12 @@ A checkbox is complete only when code and tests support the claim. Platform supp
 ## Stage 4 — Cluster and scheduling
 
 - [x] Initial JOIN/HEARTBEAT/LEAVE membership state machine and lease-based stale detection.
-- [ ] Persistent live membership state, desired-state reconciliation, and coordinator recovery.
+- [x] Coordinator process recovery restores trusted peers and last-known inventory but resets volatile leases; workers must authenticate and JOIN again. This is not HA or multi-coordinator consensus.\n- [ ] Desired-state reconciliation with versioned declarations and dry-run drift reporting.
 - [ ] Capability-driven placement and resource accounting.
 - [ ] Scheduling constraints and affinity rules.
 - [ ] Mixed-OS/architecture interoperability testing.
 - [x] Worker reconnect and lease-based stale detection.
-- [ ] Node-loss recovery and coordinator recovery.
+- [ ] Node-loss recovery and coordinator high availability (failover/consensus remain unimplemented).
 
 ## Stage 5 — Infrastructure backends
 
