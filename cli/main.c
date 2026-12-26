@@ -176,7 +176,7 @@ static void print_usage(const char *program)
     (void)printf("  %s cluster join --identity-dir DIR --id ID --host HOST --port PORT --coordinator-cert FILE --coordinator-fingerprint SHA256 [--interval SEC]\n", program);
     (void)printf("  %s workload supervisor --socket PATH --state FILE\n", program);
     (void)printf("  %s workload submit --socket PATH --id ID --exec ABSOLUTE_PATH [--workdir DIR] [--arg ARG]... [--cpu SEC] [--memory BYTES]\n", program);
-    (void)printf("  %s workload start|stop|inspect|logs --socket PATH ID\n", program);
+    (void)printf("  %s workload start|stop|inspect|logs|delete --socket PATH ID\n", program);
     (void)printf("  %s workload list --socket PATH\n", program);
 }
 
