@@ -21,9 +21,10 @@ The target node is explicit in this first version. There is no placement schedul
 | Desired state | Observed state | Plan |
 |---|---|---|
 | RUNNING | absent | create-and-start |
-| RUNNING | accepted | start |
+| RUNNING | accepted with matching specification | start |
+| RUNNING | any existing state with a different specification | replace-and-start |
 | RUNNING | running | no-op |
-| RUNNING | exited, failed, stopped | replace-and-start |
+| RUNNING | exited, failed, stopped with matching specification | replace-and-start |
 | STOPPED | accepted, running | stop |
 | STOPPED | absent or terminal | no-op |
 | either | target is another node | not-targeted |
