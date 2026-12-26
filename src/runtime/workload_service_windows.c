@@ -271,13 +271,21 @@ int opencloud_workload_supervisor_run(const char *pipe_path,const char *state_pa
     size_t i;
     if(!pipe_name||!state_name||!is_local_pipe(pipe_name)||!should_continue)goto done;
     if(security_attributes(&sa,&descriptor)!=0)goto done;
-    mutex_name=(wchar_t *)calloc(wcslen(state_name)+32U,sizeof(wchar_t));
-    if(!mutex_name)goto done;
-    swprintf(mutex_name,wcslen(state_name)+32U,L"Local\\OpenCloudState-%08lx",
-             (unsigned long)GetCurrentProcessId());
-    /* The state lock is held for the supervisor lifetime. */
+    {
+        unsigned long hash=2166136261UL;
+        const wchar_t *p;
+        for(p=state_name;*p;++p){hash^=(unsigned long)(*p);hash*=16777619UL;}
+        mutex_name=(wchar_t *)calloc(48U,sizeof(wchar_t));
+        if(!mutex_name)goto done;
+        swprintf(mutex_name,48U,L"Local\\OpenCloudState-%08lx",hash);
+    }
+    /* A stable name serializes supervisors for the same state path. */
     mutex=CreateMutexW(&sa,FALSE,mutex_name);
-    if(!mutex||WaitForSingleObject(mutex,0)!=WAIT_OBJECT_0)goto done;
+    if(!mutex)goto done;
+    {
+        DWORD wait_result=WaitForSingleObject(mutex,0);
+        if(wait_result!=WAIT_OBJECT_0&&wait_result!=WAIT_ABANDONED)goto done;
+    }
     manager=(opencloud_workload_manager *)calloc(1U,sizeof(*manager));
     if(!manager)goto done;
     opencloud_workload_manager_init(manager);
@@ -289,11 +297,19 @@ int opencloud_workload_supervisor_run(const char *pipe_path,const char *state_pa
             1U,(DWORD)sizeof(opencloud_workload_rpc_response),
             (DWORD)sizeof(opencloud_workload_rpc_request),200U,&sa);
         if(pipe==INVALID_HANDLE_VALUE){result=1;break;}
-        if(!ConnectNamedPipe(pipe,NULL)&&GetLastError()!=ERROR_PIPE_LISTENING&&
-           GetLastError()!=ERROR_PIPE_CONNECTED){CloseHandle(pipe);Sleep(100U);continue;}
+        {
+            BOOL connected=FALSE;
+            while(should_continue(context)){
+                if(ConnectNamedPipe(pipe,NULL)){connected=TRUE;break;}
+                if(GetLastError()==ERROR_PIPE_CONNECTED){connected=TRUE;break;}
+                if(GetLastError()!=ERROR_PIPE_LISTENING)break;
+                Sleep(50U);
+            }
+            if(!connected){CloseHandle(pipe);continue;}
+        }
         {
             DWORD mode=PIPE_READMODE_BYTE|PIPE_WAIT;
-            if(GetNamedPipeHandleStateW(pipe,&mode,NULL,NULL,NULL,NULL,0)){
+            if(SetNamedPipeHandleState(pipe,&mode,NULL,NULL)){
                 opencloud_workload_rpc_request *request=(opencloud_workload_rpc_request *)calloc(1U,sizeof(*request));
                 opencloud_workload_rpc_response *response=(opencloud_workload_rpc_response *)calloc(1U,sizeof(*response));
                 if(request&&response&&read_exact(pipe,request,(DWORD)sizeof(*request))==0&&
