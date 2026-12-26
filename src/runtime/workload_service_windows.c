@@ -175,13 +175,15 @@ static int save_state(const wchar_t *path, const opencloud_workload_manager *m,
     size_t total=STATE_HEADER_SIZE+(size_t)m->count*STATE_RECORD_SIZE;
     size_t i;
     wchar_t *temporary;
+    wchar_t suffix[64];
     HANDLE file;
     DWORD written;
     int ok=0;
-    temporary=(wchar_t *)calloc(wcslen(path)+5U,sizeof(wchar_t));
+    temporary=(wchar_t *)calloc(wcslen(path)+64U,sizeof(wchar_t));
     data=(BYTE *)calloc(total==0U?1U:total,1U);
     if(!temporary||!data){free(temporary);free(data);return -1;}
-    swprintf(temporary,wcslen(path)+5U,L"%ls.tmp",path);
+    swprintf(suffix,64U,L".tmp.%lu.%llu",(unsigned long)GetCurrentProcessId(),(unsigned long long)GetTickCount64());
+    swprintf(temporary,wcslen(path)+64U,L"%ls%ls",path,suffix);
     memcpy(data,STATE_MAGIC,8U);
     put32(data+8U,STATE_VERSION);put32(data+12U,(uint32_t)m->count);
     put32(data+16U,STATE_RECORD_SIZE);put32(data+20U,0U);
@@ -198,8 +200,8 @@ static int save_state(const wchar_t *path, const opencloud_workload_manager *m,
         put32(p+o,(uint32_t)(r->output_truncated!=0));o+=4U;
         memcpy(p+o,r->output,r->output_size);
     }
-    file=CreateFileW(temporary,GENERIC_WRITE,0,sa,CREATE_ALWAYS,
-                     FILE_ATTRIBUTE_NORMAL|FILE_FLAG_WRITE_THROUGH,NULL);
+    file=CreateFileW(temporary,GENERIC_WRITE,0,sa,CREATE_NEW,
+                     FILE_ATTRIBUTE_NORMAL|FILE_FLAG_WRITE_THROUGH|FILE_FLAG_OPEN_REPARSE_POINT,NULL);
     if(file==INVALID_HANDLE_VALUE)goto done;
     ok=WriteFile(file,data,(DWORD)total,&written,NULL)&&written==(DWORD)total&&FlushFileBuffers(file);
     if(!CloseHandle(file))ok=0;
