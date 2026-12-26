@@ -28,6 +28,10 @@ int main(void)
     observed.state = OPENCLOUD_WORKLOAD_STATE_RUNNING;
     assert(opencloud_reconcile_evaluate(&desired, "worker-01", &observed, &plan) == OPENCLOUD_DESIRED_STATE_OK);
     assert(plan.action == OPENCLOUD_RECONCILE_NOOP);
+    (void)snprintf(observed.spec.executable, sizeof(observed.spec.executable), "/usr/bin/false");
+    assert(opencloud_reconcile_evaluate(&desired, "worker-01", &observed, &plan) == OPENCLOUD_DESIRED_STATE_OK);
+    assert(plan.action == OPENCLOUD_RECONCILE_REPLACE_AND_START);
+    observed.spec = desired.workload;
     observed.state = OPENCLOUD_WORKLOAD_STATE_EXITED;
     assert(opencloud_reconcile_evaluate(&desired, "worker-01", &observed, &plan) == OPENCLOUD_DESIRED_STATE_OK);
     assert(plan.action == OPENCLOUD_RECONCILE_REPLACE_AND_START);
