@@ -113,9 +113,9 @@ opencloud_workload_manager_result opencloud_workload_manager_stop(
         if (opencloud_workload_manager_collect_output(manager, workload_id) != OPENCLOUD_WORKLOAD_MANAGER_OK)
             return OPENCLOUD_WORKLOAD_MANAGER_ERROR_OUTPUT;
         if (opencloud_workload_stop(&record->process) != OPENCLOUD_WORKLOAD_OK)
-            return OPENCLOUD_WORKLOAD_MANAGER_ERROR_OUTPUT;
-        if (opencloud_workload_manager_collect_output(manager, workload_id) != OPENCLOUD_WORKLOAD_MANAGER_OK)
             return OPENCLOUD_WORKLOAD_MANAGER_ERROR_BACKEND;
+        if (opencloud_workload_manager_collect_output(manager, workload_id) != OPENCLOUD_WORKLOAD_MANAGER_OK)
+            return OPENCLOUD_WORKLOAD_MANAGER_ERROR_OUTPUT;
         record->state = OPENCLOUD_WORKLOAD_STATE_STOPPED;
         record->finished_at = now_seconds;
         return OPENCLOUD_WORKLOAD_MANAGER_OK;
