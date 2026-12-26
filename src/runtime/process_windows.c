@@ -119,8 +119,10 @@ opencloud_workload_result opencloud_workload_start(
     const opencloud_workload_spec *spec, opencloud_workload_process *process)
 {
     SECURITY_ATTRIBUTES security;
-    HANDLE pipe_read = NULL, pipe_write = NULL, job = NULL;
+    HANDLE pipe_read = NULL, pipe_write = NULL, input_handle = NULL, job = NULL;
+    HANDLE inherited_handles[2];
     SIZE_T attribute_bytes = 0U;
+    DWORD inherited_handle_count = 2U;
     LPPROC_THREAD_ATTRIBUTE_LIST attributes = NULL;
     int attributes_initialized = 0;
     STARTUPINFOEXW startup;
@@ -169,6 +171,11 @@ opencloud_workload_result opencloud_workload_start(
     if (!CreatePipe(&pipe_read, &pipe_write, &security, 0U) ||
         !SetHandleInformation(pipe_read, HANDLE_FLAG_INHERIT, 0U))
         goto system_error;
+    input_handle = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                               &security, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (input_handle == INVALID_HANDLE_VALUE) { input_handle = NULL; goto system_error; }
+    inherited_handles[0] = pipe_write;
+    inherited_handles[1] = input_handle;
 
     (void)memset(&startup, 0, sizeof(startup));
     (void)memset(&information, 0, sizeof(information));
@@ -176,17 +183,17 @@ opencloud_workload_result opencloud_workload_start(
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
     startup.StartupInfo.hStdOutput = pipe_write;
     startup.StartupInfo.hStdError = pipe_write;
-    startup.StartupInfo.hStdInput = NULL;
+    startup.StartupInfo.hStdInput = input_handle;
 
-    (void)InitializeProcThreadAttributeList(NULL, 1U, 0U, &attribute_bytes);
+    (void)InitializeProcThreadAttributeList(NULL, inherited_handle_count, 0U, &attribute_bytes);
     if (attribute_bytes == 0U) goto system_error;
     attributes = (LPPROC_THREAD_ATTRIBUTE_LIST)HeapAlloc(GetProcessHeap(), 0U, attribute_bytes);
     if (attributes == NULL) goto system_error;
-    if (!InitializeProcThreadAttributeList(attributes, 1U, 0U, &attribute_bytes))
+    if (!InitializeProcThreadAttributeList(attributes, inherited_handle_count, 0U, &attribute_bytes))
         goto system_error;
     attributes_initialized = 1;
     if (!UpdateProcThreadAttribute(attributes, 0U, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-                                   &pipe_write, sizeof(pipe_write), NULL, NULL))
+                                   inherited_handles, sizeof(inherited_handles), NULL, NULL))
         goto system_error;
     startup.lpAttributeList = attributes;
 
@@ -229,6 +236,8 @@ opencloud_workload_result opencloud_workload_start(
     (void)CloseHandle(information.hThread);
     (void)CloseHandle(pipe_write);
     pipe_write = NULL;
+    (void)CloseHandle(input_handle);
+    input_handle = NULL;
     (void)DeleteProcThreadAttributeList(attributes);
     (void)HeapFree(GetProcessHeap(), 0U, attributes);
     attributes = NULL;
@@ -247,6 +256,7 @@ system_error:
     }
     if (pipe_read != NULL) (void)CloseHandle(pipe_read);
     if (pipe_write != NULL) (void)CloseHandle(pipe_write);
+    if (input_handle != NULL) (void)CloseHandle(input_handle);
     if (job != NULL) (void)CloseHandle(job);
     return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
 }
