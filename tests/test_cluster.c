@@ -30,7 +30,10 @@ int main(void)
     assert(opencloud_cluster_approve_peer(&cluster, "node-b", "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F") ==
            OPENCLOUD_CLUSTER_OK);
     assert(opencloud_cluster_approve_peer(&cluster, "node-b", "11:22:33") ==
-           OPENCLOUD_CLUSTER_ERROR_IDENTITY_MISMATCH);
+           OPENCLOUD_CLUSTER_ERROR_ARGUMENT);
+    assert(opencloud_cluster_approve_peer(&cluster, "node with spaces",
+        "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F") ==
+        OPENCLOUD_CLUSTER_ERROR_ARGUMENT);
     assert(opencloud_cluster_approve_peer(&cluster, "node-c",
         "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F") ==
         OPENCLOUD_CLUSTER_ERROR_IDENTITY_MISMATCH);
