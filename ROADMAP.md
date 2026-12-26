@@ -51,7 +51,8 @@ A checkbox is complete only when code and tests support the claim. Platform supp
 - [ ] Implement Windows named-pipe supervisor IPC and durable workload metadata storage.
 - [x] Add POSIX process-group termination for stopped workloads.
 - [x] Add workload deletion/reclamation for accepted and terminal records.
-- [x] Add an example Linux systemd unit for the POSIX workload supervisor.\n- [ ] Add native Windows Service integration and packaging.
+- [x] Add an example Linux systemd unit for the POSIX workload supervisor.
+- [ ] Add native Windows Service integration and packaging.
 - [ ] Add native OS and container runtime adapters.
 - [ ] Test resource limits, failure recovery, and isolation boundaries.
 
