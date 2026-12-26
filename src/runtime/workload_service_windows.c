@@ -72,12 +72,20 @@ done:
 
 static int read_exact(HANDLE h, void *buffer, DWORD length)
 {
-    BYTE *p = (BYTE *)buffer;
-    DWORD offset = 0U;
-    while (offset < length) {
-        DWORD n = 0U;
-        if (!ReadFile(h, p + offset, length - offset, &n, NULL) || n == 0U) return -1;
-        offset += n;
+    BYTE *p=(BYTE *)buffer;
+    DWORD offset=0U;
+    ULONGLONG started=GetTickCount64();
+    while(offset<length){
+        DWORD available=0U,n=0U;
+        if(!PeekNamedPipe(h,NULL,0U,NULL,&available,NULL))return -1;
+        if(available==0U){
+            if(GetTickCount64()-started>5000U)return -1;
+            Sleep(5U);
+            continue;
+        }
+        if(available>length-offset)available=length-offset;
+        if(!ReadFile(h,p+offset,available,&n,NULL)||n==0U)return -1;
+        offset+=n;
     }
     return 0;
 }
@@ -390,7 +398,7 @@ int opencloud_workload_supervisor_run(const char *pipe_path,const char *state_pa
             if(!connected){CloseHandle(pipe);continue;}
         }
         {
-            DWORD mode=PIPE_READMODE_BYTE|PIPE_WAIT;
+            DWORD mode=PIPE_READMODE_BYTE|PIPE_NOWAIT;
             if(SetNamedPipeHandleState(pipe,&mode,NULL,NULL)){
                 opencloud_workload_rpc_request *request=(opencloud_workload_rpc_request *)calloc(1U,sizeof(*request));
                 opencloud_workload_rpc_response *response=(opencloud_workload_rpc_response *)calloc(1U,sizeof(*response));
