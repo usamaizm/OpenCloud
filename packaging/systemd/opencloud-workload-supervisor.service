@@ -2,7 +2,6 @@
 Description=OpenCloud workload supervisor
 Documentation=https://github.com/usamaizm/OpenCloud
 After=local-fs.target
-Wants=network-online.target
 
 [Service]
 Type=simple
