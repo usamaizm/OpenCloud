@@ -11,11 +11,150 @@
 #else
 #include <sys/stat.h>
 #include <io.h>
+#include <fcntl.h>
+#include <stdlib.h>
+#include <limits.h>
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <aclapi.h>
 #endif
 
 #if defined(_WIN32)
+static int windows_current_user_sid(TOKEN_USER **user)
+{
+    HANDLE token = NULL;
+    DWORD bytes = 0U;
+    TOKEN_USER *value;
+    if (user == NULL || !OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+        return 0;
+    (void)GetTokenInformation(token, TokenUser, NULL, 0U, &bytes);
+    if (bytes == 0U) { (void)CloseHandle(token); return 0; }
+    value = (TOKEN_USER *)malloc((size_t)bytes);
+    if (value == NULL) { (void)CloseHandle(token); return 0; }
+    if (!GetTokenInformation(token, TokenUser, value, bytes, &bytes)) {
+        free(value);
+        (void)CloseHandle(token);
+        return 0;
+    }
+    (void)CloseHandle(token);
+    *user = value;
+    return 1;
+}
+
+static int utf8_path_to_wide(const char *path, wchar_t *wide, size_t capacity)
+{
+    int length;
+    if (path == NULL || wide == NULL || capacity == 0U || capacity > (size_t)INT_MAX)
+        return 0;
+    length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1,
+        wide, (int)capacity);
+    return length > 0;
+}
+
+static FILE *windows_create_private_file(const char *path)
+{
+    TOKEN_USER *user = NULL;
+    BYTE system_sid[SECURITY_MAX_SID_SIZE];
+    DWORD system_sid_size = sizeof(system_sid);
+    BYTE acl_storage[256];
+    PACL acl = (PACL)acl_storage;
+    SECURITY_DESCRIPTOR descriptor;
+    SECURITY_ATTRIBUTES attributes;
+    HANDLE file = INVALID_HANDLE_VALUE;
+    wchar_t wide_path[2048];
+    int fd;
+    FILE *stream;
+    if (!utf8_path_to_wide(path, wide_path, sizeof(wide_path) / sizeof(wide_path[0])) ||
+        !windows_current_user_sid(&user)) return NULL;
+    if (!CreateWellKnownSid(WinLocalSystemSid, NULL, system_sid, &system_sid_size) ||
+        !InitializeAcl(acl, sizeof(acl_storage), ACL_REVISION) ||
+        !AddAccessAllowedAceEx(acl, ACL_REVISION, 0U, FILE_ALL_ACCESS, user->User.Sid) ||
+        !AddAccessAllowedAceEx(acl, ACL_REVISION, 0U, FILE_ALL_ACCESS, system_sid) ||
+        !InitializeSecurityDescriptor(&descriptor, SECURITY_DESCRIPTOR_REVISION) ||
+        !SetSecurityDescriptorOwner(&descriptor, user->User.Sid, FALSE) ||
+        !SetSecurityDescriptorDacl(&descriptor, TRUE, acl, FALSE) ||
+        !SetSecurityDescriptorControl(&descriptor, SE_DACL_PROTECTED, SE_DACL_PROTECTED)) {
+        free(user);
+        return NULL;
+    }
+    attributes.nLength = sizeof(attributes);
+    attributes.lpSecurityDescriptor = &descriptor;
+    attributes.bInheritHandle = FALSE;
+    file = CreateFileW(wide_path, GENERIC_WRITE, 0, &attributes, CREATE_NEW,
+        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+    free(user);
+    if (file == INVALID_HANDLE_VALUE) return NULL;
+    fd = _open_osfhandle((intptr_t)file, _O_WRONLY | _O_TEXT);
+    if (fd < 0) { (void)CloseHandle(file); return NULL; }
+    stream = _fdopen(fd, "w");
+    if (stream == NULL) { (void)_close(fd); return NULL; }
+    return stream;
+}
+
+static int windows_validate_private_file(const char *path)
+{
+    TOKEN_USER *user = NULL;
+    BYTE system_sid[SECURITY_MAX_SID_SIZE];
+    DWORD system_sid_size = sizeof(system_sid);
+    wchar_t wide_path[2048];
+    HANDLE file = INVALID_HANDLE_VALUE;
+    PSECURITY_DESCRIPTOR descriptor = NULL;
+    PSID owner = NULL;
+    PACL dacl = NULL;
+    SECURITY_DESCRIPTOR_CONTROL control;
+    DWORD revision = 0U;
+    ACL_SIZE_INFORMATION acl_info;
+    DWORD i;
+    int found_user = 0;
+    int found_system = 0;
+    int valid = 0;
+    FILE_ATTRIBUTE_TAG_INFO tag_info;
+    if (!utf8_path_to_wide(path, wide_path, sizeof(wide_path) / sizeof(wide_path[0])) ||
+        !windows_current_user_sid(&user) ||
+        !CreateWellKnownSid(WinLocalSystemSid, NULL, system_sid, &system_sid_size))
+        goto cleanup;
+    file = CreateFileW(wide_path, READ_CONTROL | FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+    if (file == INVALID_HANDLE_VALUE) goto cleanup;
+    if (!GetFileInformationByHandleEx(file, FileAttributeTagInfo, &tag_info,
+            sizeof(tag_info)) ||
+        (tag_info.FileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0U)
+        goto cleanup;
+    if (GetSecurityInfo(file, SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+            &owner, NULL, &dacl, NULL, &descriptor) != ERROR_SUCCESS ||
+        owner == NULL || !EqualSid(owner, user->User.Sid) || dacl == NULL)
+        goto cleanup;
+    if (!GetSecurityDescriptorControl(descriptor, &control, &revision) ||
+        (control & SE_DACL_PROTECTED) == 0U ||
+        !GetAclInformation(dacl, &acl_info, sizeof(acl_info), AclSizeInformation))
+        goto cleanup;
+    for (i = 0U; i < acl_info.AceCount; ++i) {
+        void *ace = NULL;
+        ACCESS_ALLOWED_ACE *allowed;
+        PSID ace_sid;
+        if (!GetAce(dacl, i, &ace) || ace == NULL ||
+            *(BYTE *)ace != ACCESS_ALLOWED_ACE_TYPE) goto cleanup;
+        allowed = (ACCESS_ALLOWED_ACE *)ace;
+        ace_sid = (PSID)&allowed->SidStart;
+        if (allowed->Header.AceFlags != 0U || allowed->Mask != FILE_ALL_ACCESS)
+            goto cleanup;
+        if (EqualSid(ace_sid, user->User.Sid)) {
+            if (found_user != 0) goto cleanup;
+            found_user = 1;
+        } else if (EqualSid(ace_sid, system_sid)) {
+            if (found_system != 0) goto cleanup;
+            found_system = 1;
+        } else goto cleanup;
+    }
+    valid = found_user && found_system;
+cleanup:
+    if (descriptor != NULL) (void)LocalFree(descriptor);
+    if (file != INVALID_HANDLE_VALUE) (void)CloseHandle(file);
+    free(user);
+    return valid;
+}
+
 static int replace_file_atomically(const char *temporary, const char *destination)
 {
     wchar_t wide_temporary[2048];
@@ -146,12 +285,16 @@ opencloud_cluster_result opencloud_cluster_trust_save(
     path_length = snprintf(temporary, sizeof(temporary), "%s.tmp", path);
     if (path_length <= 0 || (size_t)path_length >= sizeof(temporary))
         return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
+#if defined(_WIN32)
+    file = windows_create_private_file(temporary);
+#else
     file = fopen(temporary, "wx");
+#endif
     if (file == NULL) return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
 #if !defined(_WIN32)
     if (fchmod(fileno(file), 0600) != 0) failed = 1;
 #else
-    if (_chmod(temporary, _S_IREAD | _S_IWRITE) != 0) failed = 1;
+    /* Windows ACLs are applied atomically when the temporary file is created. */
 #endif
     if (!failed && fprintf(file, "OCLDTRUST2\n") < 0) failed = 1;
     for (i = 0U; !failed && i < cluster->peer_count; ++i) {
@@ -191,6 +334,9 @@ opencloud_cluster_result opencloud_cluster_trust_load(
         if (stat(path, &metadata) != 0 || (metadata.st_mode & 077U) != 0U)
             return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
     }
+#else
+    if (!windows_validate_private_file(path))
+        return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
 #endif
     file = fopen(path, "r");
     if (file == NULL) return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
@@ -322,6 +468,9 @@ opencloud_cluster_result opencloud_cluster_snapshot_load(
         if (stat(path, &metadata) != 0 || (metadata.st_mode & 077U) != 0U)
             return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
     }
+#else
+    if (!windows_validate_private_file(path))
+        return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
 #endif
     file = fopen(path, "r");
     if (file == NULL) return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
