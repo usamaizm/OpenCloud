@@ -113,3 +113,16 @@ The current cluster protocol does not yet provide replay protection or authoriza
 ### TLS socket write behavior
 
 On POSIX platforms that provide SO_NOSIGPIPE, OpenCloud enables it on the connected socket. On POSIX platforms without that socket option (including Linux), the TLS transport installs SIG_IGN for SIGPIPE once before establishing its first TLS channel. This is process-wide signal behavior; applications embedding the transport library must account for SIGPIPE being ignored after TLS initialization. TLS write and shutdown failures are returned through the transport result instead of terminating the process.
+
+
+### Peer roles
+
+Newly approved peers default to the `worker` role. Inspect and change local coordinator policy with:
+
+```sh
+./build/opencloud cluster list --trust ./cluster-trust.db
+./build/opencloud cluster role --trust ./cluster-trust.db --id worker-a --role observer
+./build/opencloud cluster role --trust ./cluster-trust.db --id worker-a --role worker
+```
+
+The current permission table allows workers to send only their own JOIN, HEARTBEAT, LEAVE, and INVENTORY messages. Observers and operators have no inbound cluster-message permissions yet. Role changes are local trust-registry edits; stop the coordinator before changing its trust file. No role currently grants remote workload-control permissions.
