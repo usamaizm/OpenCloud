@@ -30,7 +30,7 @@ add_library(opencloud_core STATIC
     src/platform/platform.c
 )
 if(WIN32)
-    target_sources(opencloud_core PRIVATE src/runtime/process_windows.c src/runtime/workload_service_windows.c)
+    target_sources(opencloud_core PRIVATE src/runtime/process_windows.c src/runtime/workload_service_windows.c src/runtime/windows_service.c)
 else()
     target_sources(opencloud_core PRIVATE src/runtime/process_posix.c src/runtime/workload_service_posix.c)
 endif()
