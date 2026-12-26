@@ -19,6 +19,34 @@
 #include <aclapi.h>
 #endif
 
+#if !defined(_WIN32)
+static int posix_parent_directory_safe(const char *path)
+{
+    char parent[1024];
+    const char *slash;
+    size_t length;
+    struct stat metadata;
+    if (path == NULL || path[0] == '\0') return 0;
+    slash = strrchr(path, '/');
+    if (slash == NULL) {
+        (void)strcpy(parent, ".");
+    } else if (slash == path) {
+        (void)strcpy(parent, "/");
+    } else {
+        length = (size_t)(slash - path);
+        if (length >= sizeof(parent)) return 0;
+        (void)memcpy(parent, path, length);
+        parent[length] = '\0';
+    }
+    if (stat(parent, &metadata) != 0 || !S_ISDIR(metadata.st_mode))
+        return 0;
+    if ((metadata.st_mode & 0022U) != 0U &&
+        (metadata.st_mode & S_ISVTX) == 0U)
+        return 0;
+    return 1;
+}
+#endif
+
 #if defined(_WIN32)
 static int windows_current_user_sid(TOKEN_USER **user)
 {
@@ -290,6 +318,9 @@ opencloud_cluster_result opencloud_cluster_trust_save(
     if (path == NULL || path[0] == '\0' || cluster == NULL ||
         cluster->peer_count > OPENCLOUD_CLUSTER_MAX_PEERS)
         return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
+#if !defined(_WIN32)
+    if (!posix_parent_directory_safe(path)) return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+#endif
     path_length = snprintf(temporary, sizeof(temporary), "%s.tmp", path);
     if (path_length <= 0 || (size_t)path_length >= sizeof(temporary))
         return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
@@ -336,6 +367,10 @@ opencloud_cluster_result opencloud_cluster_trust_load(
     int version_two = 0;
     if (path == NULL || path[0] == '\0' || cluster == NULL)
         return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
+#if !defined(_WIN32)
+    if (!posix_parent_directory_safe(path))
+        return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+#endif
 #if !defined(_WIN32)
     {
         struct stat metadata;
@@ -477,6 +512,10 @@ opencloud_cluster_result opencloud_cluster_snapshot_load(
     size_t seen_count = 0U;
     if (path == NULL || path[0] == '\0' || cluster == NULL)
         return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
+#if !defined(_WIN32)
+    if (!posix_parent_directory_safe(path))
+        return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+#endif
 #if !defined(_WIN32)
     {
         struct stat metadata;
