@@ -128,7 +128,7 @@ opencloud_workload_manager_result opencloud_workload_manager_collect_output(open
  size_t i;unsigned char buf[OUTPUT_DRAIN_CHUNK];if(!m||!id)return OPENCLOUD_WORKLOAD_MANAGER_ERROR_ARGUMENT;
  for(i=0;i<m->count;i++){opencloud_workload_record *r=&m->records[i];if(strcmp(r->spec.workload_id,id))continue;
  if(r->state!=OPENCLOUD_WORKLOAD_STATE_RUNNING)return OPENCLOUD_WORKLOAD_MANAGER_ERROR_STATE;
- for(;;){size_t n=0,room;opencloud_workload_result output_result=opencloud_workload_read_output(&r->process,buf,sizeof(buf),&n);if(output_result==OPENCLOUD_WORKLOAD_ERROR_UNSUPPORTED)return OPENCLOUD_WORKLOAD_MANAGER_OK;if(output_result!=OPENCLOUD_WORKLOAD_OK)return OPENCLOUD_WORKLOAD_MANAGER_ERROR_BACKEND;if(!n)break;
+ for(;;){size_t n=0,room;opencloud_workload_result output_result=opencloud_workload_read_output(&r->process,buf,sizeof(buf),&n);if(output_result!=OPENCLOUD_WORKLOAD_OK)return OPENCLOUD_WORKLOAD_MANAGER_ERROR_BACKEND;if(!n)break;
  room=OPENCLOUD_WORKLOAD_OUTPUT_CAPACITY-r->output_size;if(n>room){if(room)memcpy(r->output+r->output_size,buf,room);r->output_size+=room;r->output_truncated=1;}else{memcpy(r->output+r->output_size,buf,n);r->output_size+=n;}}
  return OPENCLOUD_WORKLOAD_MANAGER_OK;}return OPENCLOUD_WORKLOAD_MANAGER_ERROR_NOT_FOUND;
 }
