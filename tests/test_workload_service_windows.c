@@ -158,6 +158,17 @@ int main(void)
     assert(WaitForSingleObject(thread,10000U)==WAIT_OBJECT_0);
     assert(service.result==0);
     CloseHandle(thread);
+    {
+        unsigned char header[24];
+        FILE *state_file=fopen(state_path,"rb");
+        assert(state_file!=NULL);
+        assert(fread(header,1U,sizeof(header),state_file)==sizeof(header));
+        assert(fclose(state_file)==0);
+        assert(memcmp(header,"OCLDWS2",8U)==0);
+        assert(header[8]==2U&&header[9]==0U&&header[10]==0U&&header[11]==0U);
+        assert(header[16]==0x7cU&&header[17]==0x24U&&
+               header[18]==0U&&header[19]==0U);
+    }
 
     free(response);
     (void)DeleteFileA(state_path);
