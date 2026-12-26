@@ -108,3 +108,8 @@ This remains an early control-plane implementation: no nonblocking event loop, c
 ## Replay protection and authorization design
 
 The current cluster protocol does not yet provide replay protection or authorization roles. The required next protocol revision is specified in [Cluster Session Security](CLUSTER_SESSION_SECURITY.md): fresh per-connection cryptographic challenges, challenge-bound application envelopes, per-direction sequence validation, and least-privilege local peer roles. This is a design document, not an implemented security feature. Do not expose remote workload control until its required tests pass.
+
+
+### TLS socket write behavior
+
+On POSIX platforms that provide SO_NOSIGPIPE, OpenCloud enables it on the connected socket. On POSIX platforms without that socket option (including Linux), the TLS transport installs SIG_IGN for SIGPIPE once before establishing its first TLS channel. This is process-wide signal behavior; applications embedding the transport library must account for SIGPIPE being ignored after TLS initialization. TLS write and shutdown failures are returned through the transport result instead of terminating the process.
