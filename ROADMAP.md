@@ -29,6 +29,7 @@ A checkbox is complete only when code and tests support the claim. Platform supp
 ## Stage 2 — Secure distributed agent
 
 - [ ] Automated peer enrollment and trust-store management; current trust is operator-provisioned by certificate and fingerprint.
+- [ ] Apply and validate restrictive Windows ACLs for the cluster trust registry; operators must currently protect the file and parent directory manually.
 - [ ] Identity rotation and revocation.
 - [x] TLS 1.3 mutual-authentication channel primitive with pinned peer certificate fingerprints.
 - [x] Blocking TCP listener/client primitives and bounded versioned message framing.
