@@ -36,8 +36,9 @@ typedef struct opencloud_workload_rpc_response {
 
 typedef int (*opencloud_workload_service_continue_fn)(void *context);
 
-/* POSIX hosted supervisor. The socket is restricted to the current OS user
- * (mode 0600); state is atomically replaced and mode 0600. */
+/* Hosted supervisor. POSIX uses an owner-only Unix-domain socket and state
+ * files. Windows uses a local named pipe (\\\\.\\pipe\\...) restricted by
+ * DACL to the object owner and LocalSystem, plus an owner-validated state file. */
 int opencloud_workload_supervisor_run(
     const char *socket_path, const char *state_path,
     opencloud_workload_service_continue_fn should_continue, void *context);
