@@ -20,7 +20,8 @@ The legacy cluster message payloads were version-1 fixed-width records with no f
 
 | Field | Size | Purpose |
 |---|---:|---|
-| Envelope version | 2 bytes | Fixed version 1, network byte order; unknown versions are rejected |\n| Session challenge | 32 bytes | Coordinator-generated cryptographically random value, unique per accepted TLS connection |
+| Envelope version | 2 bytes | Fixed version 1, network byte order; unknown versions are rejected |
+| Session challenge | 32 bytes | Coordinator-generated cryptographically random value, unique per accepted TLS connection |
 | Sequence number | 8 bytes | Unsigned monotonically increasing per-direction message counter, network byte order |
 | Application payload | bounded | Existing JOIN, HEARTBEAT, LEAVE, or INVENTORY payload |
 
