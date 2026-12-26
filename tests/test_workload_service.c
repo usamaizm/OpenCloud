@@ -130,7 +130,7 @@ int main(void)
     request_init(&request, OPENCLOUD_WORKLOAD_RPC_SUBMIT);
     opencloud_workload_spec_init(&request.spec);
     (void)snprintf(request.spec.workload_id, sizeof(request.spec.workload_id), "shutdown-task");
-    (void)snprintf(request.spec.executable, sizeof(request.spec.executable), "/usr/bin/sleep");
+    (void)snprintf(request.spec.executable, sizeof(request.spec.executable), "/bin/sleep");
     request.spec.argument_count = 1U;
     (void)snprintf(request.spec.arguments[0], sizeof(request.spec.arguments[0]), "30");
     assert(opencloud_workload_client_call(socket_path, &request, response) == 0);
