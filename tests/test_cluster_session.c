@@ -28,6 +28,14 @@ int main(void)
     assert(output_length == sizeof(payload));
     assert(memcmp(output, payload, sizeof(payload)) == 0);
 
+    /* The reverse direction has an independent sequence counter. */
+    assert(opencloud_cluster_session_encode(&coordinator, "ack", 4U,
+        envelope, sizeof(envelope), &envelope_length) ==
+        OPENCLOUD_CLUSTER_SESSION_OK);
+    assert(opencloud_cluster_session_decode(&worker, envelope, envelope_length,
+        output, sizeof(output), &output_length) == OPENCLOUD_CLUSTER_SESSION_OK);
+    assert(output_length == 4U && memcmp(output, "ack", 4U) == 0);
+
     /* Replaying the same envelope in one session is rejected. */
     assert(opencloud_cluster_session_decode(&coordinator, envelope,
         envelope_length, output, sizeof(output), &output_length) ==
