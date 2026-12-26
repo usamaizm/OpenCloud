@@ -10,6 +10,8 @@ The Windows backend starts the specified executable directly with `CreateProcess
 
 The POSIX foreground supervisor owns the workload manager and child process handles. CLI invocations are short-lived clients of a local Unix-domain stream socket. The socket is created with mode 0600, and the durable state and lock files are owner-only. Access is therefore limited by local filesystem permissions to the supervisor's OS user; this is not a cryptographic authentication protocol and must not be exposed through a network proxy.
 
+On Windows, the foreground supervisor uses a local named pipe whose name must begin with `\\\\.\\pipe\\`. The pipe DACL grants access to the object owner and LocalSystem, and remote named-pipe clients are rejected. The state snapshot uses the same version-2 little-endian format, a write-through temporary file, and atomic replacement. On load, the state file must be owned by the current user and its DACL may contain only that user, LocalSystem, and the owner-rights SID. A per-state-path local mutex prevents concurrent supervisors. This is local OS access control, not cryptographic client authentication; do not proxy the pipe or grant untrusted users access to the supervisor account.
+
 Start the supervisor in one terminal:
 
 ```sh
@@ -41,4 +43,4 @@ A workload that was marked running when the supervisor last saved state is resto
 
 This is a local hosted-process primitive, not a container or VM sandbox. It does not change UID/GID, create namespaces, apply cgroups, configure seccomp, restrict filesystem or network access, or provide a complete resource-isolation boundary. CPU-time and address-space rlimits are not equivalent to scheduler CPU quotas or resident-memory limits. Workloads run with the OpenCloud supervisor's OS permissions; run it as a dedicated unprivileged account and do not expose the socket to untrusted users.
 
-Native Windows process execution and Job Object resource controls are implemented and have a dedicated Windows integration test. The Windows supervisor IPC still returns unsupported: named-pipe service support, durable Windows metadata storage, log separation, log rotation, workload deletion, restart policies, and remote workload control remain future work. Never treat a workload ID as authorization.
+Native Windows process execution and Job Object resource controls are implemented and have a dedicated Windows integration test. The Windows supervisor now has a named-pipe service, current-user/SYSTEM access controls, a per-state-path local mutex, and version-2 durable metadata support. These paths are newly implemented and require CI validation; do not assume production readiness. Log separation, log rotation, workload deletion, restart policies, and remote workload control remain future work. Never treat a workload ID as authorization.
