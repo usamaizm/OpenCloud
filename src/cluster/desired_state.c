@@ -5,9 +5,9 @@
 static int valid_identifier(const char *value, size_t capacity)
 {
     size_t i;
-    if (value == NULL || memchr(value, '\\0', capacity) == NULL || value[0] == '\\0')
+    if (value == NULL || memchr(value, '\0', capacity) == NULL || value[0] == '\0')
         return 0;
-    for (i = 0U; value[i] != '\\0'; ++i) {
+    for (i = 0U; value[i] != '\0'; ++i) {
         const unsigned char c = (unsigned char)value[i];
         if (!((c >= (unsigned char)'a' && c <= (unsigned char)'z') ||
               (c >= (unsigned char)'A' && c <= (unsigned char)'Z') ||
@@ -16,6 +16,21 @@ static int valid_identifier(const char *value, size_t capacity)
               c == (unsigned char)'.')) return 0;
     }
     return 1;
+}
+
+static int valid_identifier_string(const char *value, size_t maximum)
+{
+    size_t i;
+    if (value == NULL || value[0] == '\0') return 0;
+    for (i = 0U; i < maximum && value[i] != '\0'; ++i) {
+        const unsigned char c = (unsigned char)value[i];
+        if (!((c >= (unsigned char)'a' && c <= (unsigned char)'z') ||
+              (c >= (unsigned char)'A' && c <= (unsigned char)'Z') ||
+              (c >= (unsigned char)'0' && c <= (unsigned char)'9') ||
+              c == (unsigned char)'-' || c == (unsigned char)'_' ||
+              c == (unsigned char)'.')) return 0;
+    }
+    return i < maximum && value[i] == '\0';
 }
 
 void opencloud_desired_workload_init(opencloud_desired_workload *desired)
@@ -56,10 +71,11 @@ opencloud_desired_state_result opencloud_reconcile_evaluate(
             opencloud_desired_workload_validate(desired);
         if (validation != OPENCLOUD_DESIRED_STATE_OK) return validation;
     }
-    if (!valid_identifier(local_node_id, OPENCLOUD_TARGET_NODE_ID_SIZE))
+    if (!valid_identifier_string(local_node_id, OPENCLOUD_TARGET_NODE_ID_SIZE))
         return OPENCLOUD_DESIRED_STATE_ERROR_ARGUMENT;
     if (observed != NULL) {
-        if (strcmp(observed->spec.workload_id, desired->workload.workload_id) != 0 ||
+        if (memchr(observed->spec.workload_id, '\0', sizeof(observed->spec.workload_id)) == NULL ||
+            strcmp(observed->spec.workload_id, desired->workload.workload_id) != 0 ||
             observed->state < OPENCLOUD_WORKLOAD_STATE_ACCEPTED ||
             observed->state > OPENCLOUD_WORKLOAD_STATE_STOPPED)
             return OPENCLOUD_DESIRED_STATE_ERROR_INVALID;
