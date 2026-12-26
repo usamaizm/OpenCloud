@@ -3,6 +3,13 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <aclapi.h>
+#else
+#include <unistd.h>
+#endif
 
 int main(void)
 {
@@ -150,6 +157,20 @@ int main(void)
         assert(strcmp(loaded.peers[0].node_id, "node-b") == 0);
         assert(strcmp(loaded.peers[0].fingerprint, cluster.peers[0].fingerprint) == 0);
         assert(loaded.peers[0].role == OPENCLOUD_CLUSTER_ROLE_OBSERVER);
+#if defined(_WIN32)
+        /* A null DACL is unsafe and must be rejected by the trust loader. */
+        assert(SetNamedSecurityInfoA("opencloud-trust-test.db", SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION, NULL, NULL, NULL, NULL) == ERROR_SUCCESS);
+        assert(opencloud_cluster_trust_load("opencloud-trust-test.db", &loaded) ==
+            OPENCLOUD_CLUSTER_ERROR_PROTOCOL);
+#else
+        /* A symlink must not be accepted as the trust file itself. */
+        (void)remove("opencloud-trust-link.db");
+        assert(symlink("opencloud-trust-test.db", "opencloud-trust-link.db") == 0);
+        assert(opencloud_cluster_trust_load("opencloud-trust-link.db", &loaded) ==
+            OPENCLOUD_CLUSTER_ERROR_PROTOCOL);
+        assert(remove("opencloud-trust-link.db") == 0);
+#endif
         /* Replacing an existing trust file must preserve atomic replacement semantics. */
         assert(opencloud_cluster_trust_save("opencloud-trust-test.db", &cluster) ==
             OPENCLOUD_CLUSTER_OK);
