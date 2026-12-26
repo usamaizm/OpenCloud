@@ -62,7 +62,7 @@ A checkbox is complete only when code and tests support the claim. Platform supp
 ## Stage 4 — Cluster and scheduling
 
 - [x] Initial JOIN/HEARTBEAT/LEAVE membership state machine and lease-based stale detection.
-- [x] Coordinator process recovery restores trusted peers and last-known inventory but resets volatile leases; workers must authenticate and JOIN again. This is not HA or multi-coordinator consensus.\n- [ ] Desired-state reconciliation with versioned declarations and dry-run drift reporting.
+- [x] Coordinator process recovery restores trusted peers and last-known inventory but resets volatile leases; workers must authenticate and JOIN again. This is not HA or multi-coordinator consensus.\n- [x] Version-1 desired workload declarations and side-effect-free local drift evaluation (dry-run API only).\n- [ ] Persist desired declarations and implement an authenticated, policy-checked reconciliation executor.
 - [ ] Capability-driven placement and resource accounting.
 - [ ] Scheduling constraints and affinity rules.
 - [ ] Mixed-OS/architecture interoperability testing.
