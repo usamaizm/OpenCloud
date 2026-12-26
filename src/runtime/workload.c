@@ -56,7 +56,7 @@ opencloud_workload_result opencloud_workload_validate(const opencloud_workload_s
     if (spec->memory_limit_bytes > (uint64_t)SIZE_MAX)
         return OPENCLOUD_WORKLOAD_ERROR_INVALID_SPEC;
 #else
-    if (spec->memory_limit_bytes > (uint64_t)(SIZE_T)-1)
+    if (spec->memory_limit_bytes > (uint64_t)((SIZE_T)-1))
         return OPENCLOUD_WORKLOAD_ERROR_INVALID_SPEC;
 #endif
     return OPENCLOUD_WORKLOAD_OK;
