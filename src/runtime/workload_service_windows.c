@@ -112,17 +112,6 @@ static int write_exact(HANDLE h, const void *buffer, DWORD length)
     return 0;
 }
 
-static void wait_for_pipe_drain(HANDLE pipe)
-{
-    ULONGLONG started=GetTickCount64();
-    for(;;){
-        DWORD available=0U;
-        if(!PeekNamedPipe(pipe,NULL,0U,NULL,&available,NULL)||available==0U)return;
-        if(GetTickCount64()-started>5000U)return;
-        Sleep(5U);
-    }
-}
-
 static void put32(BYTE *p, uint32_t v)
 {
     p[0]=(BYTE)v; p[1]=(BYTE)(v>>8U); p[2]=(BYTE)(v>>16U); p[3]=(BYTE)(v>>24U);
@@ -428,11 +417,14 @@ int opencloud_workload_supervisor_run(const char *pipe_path,const char *state_pa
                    request->operation==OPENCLOUD_WORKLOAD_RPC_STOP||
                    request->operation==OPENCLOUD_WORKLOAD_RPC_DELETE)
                     dirty=1;
-                (void)write_exact(pipe,response,(DWORD)sizeof(*response));
+                {
+                    BYTE ack=0U;
+                    if(write_exact(pipe,response,(DWORD)sizeof(*response))==0)
+                        (void)read_exact(pipe,&ack,1U);
+                }
             }
             free(request);free(response);
         }
-        wait_for_pipe_drain(pipe);
         DisconnectNamedPipe(pipe);CloseHandle(pipe);
         for(i=0U;i<manager->count;++i){
             opencloud_workload_record *record=&manager->records[i];
@@ -464,6 +456,7 @@ int opencloud_workload_client_call(const char *pipe_path,
     wchar_t *name=wide(pipe_path);
     HANDLE pipe;
     int result=-1;
+    BYTE ack=0U;
     if(!name||!is_local_pipe(name)||!request||!response){free(name);return -1;}
     if(WaitNamedPipeW(name,3000U)){
         pipe=CreateFileW(name,GENERIC_READ|GENERIC_WRITE,0,NULL,OPEN_EXISTING,0,NULL);
@@ -472,7 +465,10 @@ int opencloud_workload_client_call(const char *pipe_path,
                read_exact(pipe,response,(DWORD)sizeof(*response))==0&&
                memcmp(response->magic,RPC_MAGIC,8U)==0&&
                response->version==OPENCLOUD_WORKLOAD_RPC_VERSION&&
-               response->record_count<=OPENCLOUD_WORKLOAD_MANAGER_CAPACITY)result=0;
+               response->record_count<=OPENCLOUD_WORKLOAD_MANAGER_CAPACITY){
+                ack=0U;
+                if(write_exact(pipe,&ack,1U)==0)result=0;
+            }
             CloseHandle(pipe);
         }
     }
