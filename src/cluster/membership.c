@@ -350,7 +350,7 @@ opencloud_cluster_result opencloud_cluster_trust_save(
         (void)remove(temporary);
         return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
     }
-if (!replace_file_atomically(temporary, path)) {
+    if (!replace_file_atomically(temporary, path)) {
         (void)remove(temporary);
         return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
     }
