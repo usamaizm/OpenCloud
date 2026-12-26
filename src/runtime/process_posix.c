@@ -21,7 +21,7 @@ opencloud_workload_result opencloud_workload_start(const opencloud_workload_spec
  { int flags=fcntl(fds[0],F_GETFL,0); if(flags<0||fcntl(fds[0],F_SETFL,flags|O_NONBLOCK)<0){close(fds[0]);close(fds[1]);return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;} }
  av[0]=(char*)s->executable; for(i=0;i<s->argument_count;i++)av[i+1]=(char*)s->arguments[i]; av[s->argument_count+1]=NULL;
  child=fork(); if(child<0){close(fds[0]);close(fds[1]);return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;}
- if(child==0){struct rlimit core={0U,0U}; close(fds[0]); if(dup2(fds[1],STDOUT_FILENO)<0||dup2(fds[1],STDERR_FILENO)<0)_exit(126);close(fds[1]);
+ if(child==0){struct rlimit core={0U,0U}; (void)setpgid(0,0); close(fds[0]); if(dup2(fds[1],STDOUT_FILENO)<0||dup2(fds[1],STDERR_FILENO)<0)_exit(126);close(fds[1]);
  if(setrlimit(RLIMIT_CORE,&core)!=0)_exit(126);
  if(s->cpu_time_limit_seconds&&child_limit(RLIMIT_CPU,(rlim_t)s->cpu_time_limit_seconds)!=0)_exit(126);
 #ifdef RLIMIT_AS
@@ -30,7 +30,7 @@ opencloud_workload_result opencloud_workload_start(const opencloud_workload_spec
  if(s->memory_limit_bytes)_exit(126);
 #endif
  if(s->working_directory[0]&&chdir(s->working_directory)!=0)_exit(126);execve(s->executable,av,env);_exit(errno==ENOENT?127:126);}
- close(fds[1]);p->native_id=(int64_t)child;p->output_handle=(int64_t)fds[0];p->active=1;return OPENCLOUD_WORKLOAD_OK;
+ close(fds[1]);(void)setpgid(child,child);p->native_id=(int64_t)child;p->output_handle=(int64_t)fds[0];p->active=1;return OPENCLOUD_WORKLOAD_OK;
 }
 opencloud_workload_result opencloud_workload_read_output(opencloud_workload_process *p,void *b,size_t cap,size_t *n){
  ssize_t r;if(!p||!n||(!b&&cap))return OPENCLOUD_WORKLOAD_ERROR_ARGUMENT;*n=0;if(p->output_handle<0||!cap)return OPENCLOUD_WORKLOAD_OK;
@@ -43,8 +43,8 @@ opencloud_workload_result opencloud_workload_poll(opencloud_workload_process *p,
 }
 opencloud_workload_result opencloud_workload_stop(opencloud_workload_process *p){
  unsigned int i;int run=0,code=0;if(!p)return OPENCLOUD_WORKLOAD_ERROR_ARGUMENT;if(!p->active)return OPENCLOUD_WORKLOAD_OK;
- if(kill((pid_t)p->native_id,SIGTERM)!=0&&errno!=ESRCH)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
+ if(kill(-(pid_t)p->native_id,SIGTERM)!=0&&errno!=ESRCH)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
  for(i=0;i<20;i++){struct timespec d={0,50000000L};if(opencloud_workload_poll(p,&run,&code)!=OPENCLOUD_WORKLOAD_OK)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;if(!run)return OPENCLOUD_WORKLOAD_OK;(void)nanosleep(&d,NULL);}
- if(kill((pid_t)p->native_id,SIGKILL)!=0&&errno!=ESRCH)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
+ if(kill(-(pid_t)p->native_id,SIGKILL)!=0&&errno!=ESRCH)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
  while(waitpid((pid_t)p->native_id,NULL,0)<0){if(errno==EINTR)continue;if(errno==ECHILD)break;return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;}p->active=0;return OPENCLOUD_WORKLOAD_OK;
 }
