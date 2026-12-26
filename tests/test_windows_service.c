@@ -66,6 +66,13 @@ int main(int argc, char **argv)
         host_result = service_host(argc, argv);
         if (host_result >= 0) return host_result;
     }
+    manager = OpenSCManagerW(NULL, NULL, SC_MANAGER_CREATE_SERVICE);
+    if (manager == NULL) {
+        (void)puts("Skipping Windows Service integration test: service installation requires an elevated administrator token.");
+        return 77;
+    }
+    CloseServiceHandle(manager);
+    manager = NULL;
     assert(GetEnvironmentVariableA("ProgramData", temp, (DWORD)sizeof(temp)) != 0U);
     n = snprintf(directory, sizeof(directory), "%s\\OpenCloudServiceTest-%lu",
                  temp, (unsigned long)GetCurrentProcessId());
