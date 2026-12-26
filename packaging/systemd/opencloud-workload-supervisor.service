@@ -1,0 +1,39 @@
+[Unit]
+Description=OpenCloud workload supervisor
+Documentation=https://github.com/usamaizm/OpenCloud
+After=local-fs.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=opencloud
+Group=opencloud
+ExecStart=/usr/bin/opencloud workload supervisor --socket /run/opencloud/workloads.sock --state /var/lib/opencloud/workloads.state
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=20s
+KillMode=control-group
+UMask=0077
+
+RuntimeDirectory=opencloud
+RuntimeDirectoryMode=0700
+StateDirectory=opencloud
+StateDirectoryMode=0700
+
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictRealtime=true
+SystemCallArchitectures=native
+ReadWritePaths=/run/opencloud /var/lib/opencloud
+
+[Install]
+WantedBy=multi-user.target
