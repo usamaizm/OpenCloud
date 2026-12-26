@@ -250,6 +250,7 @@ static int load_state(const wchar_t *path, opencloud_workload_manager *m)
 {
     HANDLE file;
     DWORD size,got;
+    LARGE_INTEGER file_size;
     BYTE *data;
     size_t i;
     file=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,
@@ -263,8 +264,13 @@ static int load_state(const wchar_t *path, opencloud_workload_manager *m)
             CloseHandle(file);return -1;
         }
     }
-    size=GetFileSize(file,NULL);
-    if(size==INVALID_FILE_SIZE||size<STATE_HEADER_SIZE){CloseHandle(file);return -1;}
+    if(!GetFileSizeEx(file,&file_size)||
+       file_size.QuadPart<(LONGLONG)STATE_HEADER_SIZE||
+       file_size.QuadPart>(LONGLONG)(STATE_HEADER_SIZE+
+           OPENCLOUD_WORKLOAD_MANAGER_CAPACITY*STATE_RECORD_SIZE)){
+        CloseHandle(file);return -1;
+    }
+    size=(DWORD)file_size.QuadPart;
     data=(BYTE *)malloc(size);
     if(!data){CloseHandle(file);return -1;}
     if(!ReadFile(file,data,size,&got,NULL)||got!=size){free(data);CloseHandle(file);return -1;}
