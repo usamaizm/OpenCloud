@@ -40,6 +40,29 @@ opencloud_workload_manager_result opencloud_workload_manager_submit(
     return OPENCLOUD_WORKLOAD_MANAGER_OK;
 }
 
+opencloud_workload_manager_result opencloud_workload_manager_delete(
+    opencloud_workload_manager *manager, const char *workload_id)
+{
+    size_t i;
+    if (manager == NULL || workload_id == NULL || workload_id[0] == '\0')
+        return OPENCLOUD_WORKLOAD_MANAGER_ERROR_ARGUMENT;
+    for (i = 0U; i < manager->count; ++i) {
+        if (strcmp(manager->records[i].spec.workload_id, workload_id) != 0)
+            continue;
+        if (manager->records[i].state == OPENCLOUD_WORKLOAD_STATE_RUNNING)
+            return OPENCLOUD_WORKLOAD_MANAGER_ERROR_STATE;
+        if (i + 1U < manager->count) {
+            memmove(&manager->records[i], &manager->records[i + 1U],
+                    (manager->count - i - 1U) * sizeof(manager->records[0]));
+        }
+        --manager->count;
+        (void)memset(&manager->records[manager->count], 0,
+                     sizeof(manager->records[manager->count]));
+        return OPENCLOUD_WORKLOAD_MANAGER_OK;
+    }
+    return OPENCLOUD_WORKLOAD_MANAGER_ERROR_NOT_FOUND;
+}
+
 opencloud_workload_manager_result opencloud_workload_manager_start(
     opencloud_workload_manager *manager, const char *workload_id,
     uint64_t now_seconds)
