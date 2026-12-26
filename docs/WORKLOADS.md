@@ -10,7 +10,7 @@ The Windows backend starts the specified executable directly with `CreateProcess
 
 The POSIX foreground supervisor owns the workload manager and child process handles. CLI invocations are short-lived clients of a local Unix-domain stream socket. The socket is created with mode 0600, and the durable state and lock files are owner-only. Access is therefore limited by local filesystem permissions to the supervisor's OS user; this is not a cryptographic authentication protocol and must not be exposed through a network proxy.
 
-On Windows, the foreground supervisor uses a local named pipe whose name must begin with `\\\\.\\pipe\\`. The pipe DACL grants access to the object owner and LocalSystem, and remote named-pipe clients are rejected. The state snapshot uses the same version-2 little-endian format, a write-through temporary file, and atomic replacement. On load, the state file must be owned by the current user and its DACL may contain only that user, LocalSystem, and the owner-rights SID. A per-state-path local mutex prevents concurrent supervisors. This is local OS access control, not cryptographic client authentication; do not proxy the pipe or grant untrusted users access to the supervisor account.
+On Windows, the foreground supervisor uses a local named pipe whose name must begin with `\\\\.\\pipe\\`. The pipe DACL grants access to the object owner and LocalSystem, and remote named-pipe clients are rejected. The state snapshot uses the same version-2 little-endian format, a write-through temporary file, and atomic replacement. On load, the state file must be owned by the current user and its DACL may contain only that user, LocalSystem, and the owner-rights SID. A per-state-path local mutex prevents concurrent supervisors. This is local OS access control, not cryptographic client authentication. Keep the state file's parent directory protected from untrusted writes, do not proxy the pipe, and do not grant untrusted users access to the supervisor account.
 
 Start the supervisor in one terminal:
 
@@ -28,6 +28,15 @@ opencloud workload logs --socket /tmp/opencloud-workloads.sock hello
 opencloud workload list --socket /tmp/opencloud-workloads.sock
 opencloud workload stop --socket /tmp/opencloud-workloads.sock hello
 opencloud workload delete --socket /tmp/opencloud-workloads.sock hello
+```
+
+On Windows, create a directory under the current user's profile with restrictive NTFS permissions, then use a local pipe name:
+
+```powershell
+opencloud workload supervisor --socket "\\\\.\\pipe\\OpenCloudWorkloads" --state "$env:LOCALAPPDATA\\OpenCloud\\workloads.state"
+opencloud workload submit --socket "\\\\.\\pipe\\OpenCloudWorkloads" --id hello --exec "$env:WINDIR\\System32\\whoami.exe"
+opencloud workload start --socket "\\\\.\\pipe\\OpenCloudWorkloads" hello
+opencloud workload logs --socket "\\\\.\\pipe\\OpenCloudWorkloads" hello
 ```
 
 Arguments are passed as individual argv entries; no shell expansion or quoting occurs. Repeat `--arg` to supply more arguments. Optional `--cpu SEC` and `--memory BYTES` configure process limits. The supervisor refreshes active workloads and drains their combined stdout/stderr into a 4 KiB per-workload buffer; excess output is discarded and reported as truncated. Logs are retained in the state snapshot.
