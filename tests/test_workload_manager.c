@@ -54,7 +54,7 @@ int main(void)
     assert(opencloud_workload_manager_delete(&manager, "managed-sleep") == OPENCLOUD_WORKLOAD_MANAGER_OK);
     assert(opencloud_workload_manager_find(&manager, "managed-sleep") == NULL);
     assert(opencloud_workload_manager_delete(&manager, "managed-sleep") == OPENCLOUD_WORKLOAD_MANAGER_ERROR_NOT_FOUND);
-    assert(opencloud_workload_manager_stop(&manager, "managed-sleep", 203U) == OPENCLOUD_WORKLOAD_MANAGER_ERROR_STATE);
+    assert(opencloud_workload_manager_stop(&manager, "managed-sleep", 203U) == OPENCLOUD_WORKLOAD_MANAGER_ERROR_NOT_FOUND);
 
     opencloud_workload_spec_init(&spec);
     (void)snprintf(spec.workload_id, sizeof(spec.workload_id), "managed-output");
