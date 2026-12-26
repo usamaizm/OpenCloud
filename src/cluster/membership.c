@@ -11,6 +11,30 @@
 #else
 #include <sys/stat.h>
 #include <io.h>
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
+#if defined(_WIN32)
+static int replace_file_atomically(const char *temporary, const char *destination)
+{
+    wchar_t wide_temporary[2048];
+    wchar_t wide_destination[2048];
+    int temporary_length;
+    int destination_length;
+    temporary_length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+        temporary, -1, wide_temporary, (int)(sizeof(wide_temporary) / sizeof(wide_temporary[0])));
+    destination_length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+        destination, -1, wide_destination, (int)(sizeof(wide_destination) / sizeof(wide_destination[0])));
+    if (temporary_length <= 0 || destination_length <= 0) return 0;
+    return MoveFileExW(wide_temporary, wide_destination,
+        MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+}
+#else
+static int replace_file_atomically(const char *temporary, const char *destination)
+{
+    return rename(temporary, destination) == 0;
+}
 #endif
 
 static int copy_identity_field(char *destination, size_t capacity, const char *source)
@@ -144,10 +168,7 @@ opencloud_cluster_result opencloud_cluster_trust_save(
         (void)remove(temporary);
         return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
     }
-#if defined(_WIN32)
-    (void)remove(path);
-#endif
-    if (rename(temporary, path) != 0) {
+if (!replace_file_atomically(temporary, path)) {
         (void)remove(temporary);
         return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
     }
@@ -280,10 +301,7 @@ opencloud_cluster_result opencloud_cluster_snapshot_save(
         (void)remove(temporary);
         return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
     }
-#if defined(_WIN32)
-    (void)remove(path);
-#endif
-    if (rename(temporary, path) != 0) {
+if (!replace_file_atomically(temporary, path)) {
         (void)remove(temporary);
         return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
     }
