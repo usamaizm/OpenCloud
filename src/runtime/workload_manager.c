@@ -102,6 +102,7 @@ opencloud_workload_manager_result opencloud_workload_manager_stop(
     if (manager == NULL || workload_id == NULL) return OPENCLOUD_WORKLOAD_MANAGER_ERROR_ARGUMENT;
     for (i = 0U; i < manager->count; ++i) {
         opencloud_workload_record *record = &manager->records[i];
+        int output_error = 0;
         if (strcmp(record->spec.workload_id, workload_id) != 0) continue;
         if (record->state == OPENCLOUD_WORKLOAD_STATE_ACCEPTED) {
             record->state = OPENCLOUD_WORKLOAD_STATE_STOPPED;
@@ -110,19 +111,22 @@ opencloud_workload_manager_result opencloud_workload_manager_stop(
         }
         if (record->state != OPENCLOUD_WORKLOAD_STATE_RUNNING)
             return OPENCLOUD_WORKLOAD_MANAGER_ERROR_STATE;
-        if (opencloud_workload_manager_collect_output(manager, workload_id) != OPENCLOUD_WORKLOAD_MANAGER_OK)
-            return OPENCLOUD_WORKLOAD_MANAGER_ERROR_OUTPUT;
+
+        /* A broken log pipe must never prevent termination of the workload. */
+        if (opencloud_workload_manager_collect_output(manager, workload_id) !=
+            OPENCLOUD_WORKLOAD_MANAGER_OK) output_error = 1;
         if (opencloud_workload_stop(&record->process) != OPENCLOUD_WORKLOAD_OK)
             return OPENCLOUD_WORKLOAD_MANAGER_ERROR_BACKEND;
-        if (opencloud_workload_manager_collect_output(manager, workload_id) != OPENCLOUD_WORKLOAD_MANAGER_OK)
-            return OPENCLOUD_WORKLOAD_MANAGER_ERROR_OUTPUT;
+        if (opencloud_workload_manager_collect_output(manager, workload_id) !=
+            OPENCLOUD_WORKLOAD_MANAGER_OK) output_error = 1;
+
         record->state = OPENCLOUD_WORKLOAD_STATE_STOPPED;
         record->finished_at = now_seconds;
-        return OPENCLOUD_WORKLOAD_MANAGER_OK;
+        return output_error ? OPENCLOUD_WORKLOAD_MANAGER_ERROR_OUTPUT
+                            : OPENCLOUD_WORKLOAD_MANAGER_OK;
     }
     return OPENCLOUD_WORKLOAD_MANAGER_ERROR_NOT_FOUND;
 }
-
 
 opencloud_workload_manager_result opencloud_workload_manager_collect_output(opencloud_workload_manager *m,const char *id){
  size_t i;unsigned char buf[OUTPUT_DRAIN_CHUNK];if(!m||!id)return OPENCLOUD_WORKLOAD_MANAGER_ERROR_ARGUMENT;
