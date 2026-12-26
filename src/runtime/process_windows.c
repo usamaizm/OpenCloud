@@ -1,4 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0601
+#endif
 #include "opencloud/workload.h"
 
 #include <windows.h>
@@ -77,7 +80,8 @@ static int build_environment(wchar_t *environment, size_t capacity)
     wchar_t windows_directory[MAX_PATH + 1U];
     size_t root_length;
     size_t needed;
-    if (GetWindowsDirectoryW(windows_directory, MAX_PATH + 1U) == 0U) return 0;
+    UINT directory_length = GetWindowsDirectoryW(windows_directory, MAX_PATH + 1U);
+    if (directory_length == 0U || directory_length > MAX_PATH) return 0;
     root_length = wcslen(windows_directory);
     needed = root_length * 2U + 64U;
     if (needed > capacity) return 0;
@@ -318,6 +322,12 @@ opencloud_workload_result opencloud_workload_stop(opencloud_workload_process *pr
     wait_result = WaitForSingleObject(child, 1000U);
     if (wait_result != WAIT_OBJECT_0 && wait_result != WAIT_TIMEOUT)
         return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
+    if (wait_result == WAIT_TIMEOUT) {
+        (void)CloseHandle(job);
+        process->job_handle = -1;
+        wait_result = WaitForSingleObject(child, 1000U);
+        if (wait_result != WAIT_OBJECT_0) return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
+    }
     process->active = 0;
     close_process_handles(process);
     return OPENCLOUD_WORKLOAD_OK;
