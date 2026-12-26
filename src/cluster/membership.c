@@ -422,7 +422,9 @@ opencloud_cluster_result opencloud_cluster_authorize_message(
     uint16_t message_type)
 {
     const opencloud_cluster_peer *peer;
-    if (cluster == NULL || node_id == NULL || fingerprint == NULL)
+    if (cluster == NULL || node_id == NULL || fingerprint == NULL ||
+        memchr(node_id, '\0', OPENCLOUD_CLUSTER_NODE_ID_SIZE) == NULL ||
+        memchr(fingerprint, '\0', OPENCLOUD_CLUSTER_FINGERPRINT_SIZE) == NULL)
         return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
     peer = opencloud_cluster_find(cluster, node_id);
     if (peer == NULL) return OPENCLOUD_CLUSTER_ERROR_NOT_APPROVED;
