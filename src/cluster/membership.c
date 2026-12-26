@@ -44,7 +44,7 @@ static int posix_parent_directory_safe(const char *path)
     if (stat(parent, &metadata) != 0 || !S_ISDIR(metadata.st_mode))
         return 0;
     if ((metadata.st_mode & 0022U) != 0U &&
-        (metadata.st_mode & S_ISVTX) == 0U)
+        (metadata.st_mode & 01000U) == 0U)
         return 0;
     return 1;
 }
@@ -920,5 +920,18 @@ const char *opencloud_cluster_result_name(opencloud_cluster_result result)
     case OPENCLOUD_CLUSTER_ERROR_PROTOCOL: return "invalid cluster protocol message";
     case OPENCLOUD_CLUSTER_ERROR_UNAUTHORIZED: return "peer role is not authorized";
     default: return "unknown cluster error";
+    }
+}
+
+
+/* A coordinator restart invalidates all volatile membership leases. Inventory
+ * remains useful as last-known data, but every trusted peer must JOIN again. */
+void opencloud_cluster_recover(opencloud_cluster *cluster)
+{
+    size_t i;
+    if (cluster == NULL) return;
+    for (i = 0U; i < cluster->peer_count; ++i) {
+        cluster->peers[i].state = OPENCLOUD_CLUSTER_PEER_APPROVED;
+        cluster->peers[i].last_seen_seconds = 0U;
     }
 }
