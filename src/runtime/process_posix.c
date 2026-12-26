@@ -41,10 +41,18 @@ opencloud_workload_result opencloud_workload_poll(opencloud_workload_process *p,
  do{r=waitpid((pid_t)p->native_id,&st,WNOHANG);}while(r<0&&errno==EINTR);if(r==0){*running=1;return OPENCLOUD_WORKLOAD_OK;}if(r<0)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
  p->active=0;*running=0;*code=WIFEXITED(st)?WEXITSTATUS(st):(WIFSIGNALED(st)?128+WTERMSIG(st):255);return OPENCLOUD_WORKLOAD_OK;
 }
+static int signal_workload(pid_t process_id, int signal_number)
+{
+ if(kill(-process_id,signal_number)==0)return 0;
+ if(errno!=ESRCH)return -1;
+ /* Fall back to the leader if a process group was not established. */
+ if(kill(process_id,signal_number)==0||errno==ESRCH)return 0;
+ return -1;
+}
 opencloud_workload_result opencloud_workload_stop(opencloud_workload_process *p){
  unsigned int i;int run=0,code=0;if(!p)return OPENCLOUD_WORKLOAD_ERROR_ARGUMENT;if(!p->active)return OPENCLOUD_WORKLOAD_OK;
- if(kill(-(pid_t)p->native_id,SIGTERM)!=0&&errno!=ESRCH)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
+ if(signal_workload((pid_t)p->native_id,SIGTERM)!=0)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
  for(i=0;i<20;i++){struct timespec d={0,50000000L};if(opencloud_workload_poll(p,&run,&code)!=OPENCLOUD_WORKLOAD_OK)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;if(!run)return OPENCLOUD_WORKLOAD_OK;(void)nanosleep(&d,NULL);}
- if(kill(-(pid_t)p->native_id,SIGKILL)!=0&&errno!=ESRCH)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
+ if(signal_workload((pid_t)p->native_id,SIGKILL)!=0)return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
  while(waitpid((pid_t)p->native_id,NULL,0)<0){if(errno==EINTR)continue;if(errno==ECHILD)break;return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;}p->active=0;return OPENCLOUD_WORKLOAD_OK;
 }
