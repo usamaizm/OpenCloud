@@ -33,6 +33,24 @@ static int valid_identifier_string(const char *value, size_t maximum)
     return i < maximum && value[i] == '\0';
 }
 
+static int workload_specs_equal(const opencloud_workload_spec *left,
+                                const opencloud_workload_spec *right)
+{
+    uint32_t i;
+    if (left->version != right->version ||
+        strcmp(left->workload_id, right->workload_id) != 0 ||
+        strcmp(left->executable, right->executable) != 0 ||
+        strcmp(left->working_directory, right->working_directory) != 0 ||
+        left->argument_count != right->argument_count ||
+        left->cpu_time_limit_seconds != right->cpu_time_limit_seconds ||
+        left->memory_limit_bytes != right->memory_limit_bytes)
+        return 0;
+    for (i = 0U; i < left->argument_count; ++i) {
+        if (strcmp(left->arguments[i], right->arguments[i]) != 0) return 0;
+    }
+    return 1;
+}
+
 void opencloud_desired_workload_init(opencloud_desired_workload *desired)
 {
     if (desired == NULL) return;
@@ -64,6 +82,7 @@ opencloud_desired_state_result opencloud_reconcile_evaluate(
     const opencloud_workload_record *observed, opencloud_reconcile_plan *plan)
 {
     opencloud_workload_state state = OPENCLOUD_WORKLOAD_STATE_UNUSED;
+    int specification_matches = 1;
     if (desired == NULL || local_node_id == NULL || plan == NULL)
         return OPENCLOUD_DESIRED_STATE_ERROR_ARGUMENT;
     {
@@ -74,12 +93,13 @@ opencloud_desired_state_result opencloud_reconcile_evaluate(
     if (!valid_identifier_string(local_node_id, OPENCLOUD_TARGET_NODE_ID_SIZE))
         return OPENCLOUD_DESIRED_STATE_ERROR_ARGUMENT;
     if (observed != NULL) {
-        if (memchr(observed->spec.workload_id, '\0', sizeof(observed->spec.workload_id)) == NULL ||
+        if (opencloud_workload_validate(&observed->spec) != OPENCLOUD_WORKLOAD_OK ||
             strcmp(observed->spec.workload_id, desired->workload.workload_id) != 0 ||
             observed->state < OPENCLOUD_WORKLOAD_STATE_ACCEPTED ||
             observed->state > OPENCLOUD_WORKLOAD_STATE_STOPPED)
             return OPENCLOUD_DESIRED_STATE_ERROR_INVALID;
         state = observed->state;
+        specification_matches = workload_specs_equal(&desired->workload, &observed->spec);
     }
     plan->desired_generation = desired->generation;
     plan->observed_state = state;
@@ -89,6 +109,8 @@ opencloud_desired_state_result opencloud_reconcile_evaluate(
     }
     if (desired->desired_state == OPENCLOUD_DESIRED_WORKLOAD_RUNNING) {
         if (observed == NULL) plan->action = OPENCLOUD_RECONCILE_CREATE_AND_START;
+        else if (specification_matches == 0)
+            plan->action = OPENCLOUD_RECONCILE_REPLACE_AND_START;
         else if (state == OPENCLOUD_WORKLOAD_STATE_ACCEPTED)
             plan->action = OPENCLOUD_RECONCILE_START;
         else if (state == OPENCLOUD_WORKLOAD_STATE_RUNNING)
