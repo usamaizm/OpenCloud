@@ -43,11 +43,12 @@ A checkbox is complete only when code and tests support the claim. Platform supp
 
 - [x] Define a version-1 workload specification and validation contract.
 - [x] Implement a POSIX local process backend using direct execve (no shell) with basic CPU-time/address-space limits.
-- [x] Implement a native Windows `CreateProcessW` backend, Job Object process-time/memory limits, bounded output capture, and process-tree termination (Windows CI validation pending).
+- [x] Implement a native Windows `CreateProcessW` backend, Job Object process-time/memory limits, bounded output capture, and process-tree termination (MSVC CI integration test passes).
 - [x] Add an in-memory bounded workload registry with submit, start, stop, inspect, refresh, and lifecycle states.
 - [x] Capture combined POSIX stdout/stderr into a bounded 4 KiB in-memory record buffer.
 - [x] Add a POSIX foreground supervisor, owner-only local socket, atomic durable metadata snapshots, and CLI submit/start/stop/inspect/logs/list operations.
-- [ ] Define a portable on-disk metadata schema and implement Windows CreateProcess/job-object/named-pipe support.
+- [x] Define an explicit little-endian, fixed-width version-2 workload metadata snapshot format independent of C structure layout.
+- [ ] Implement Windows named-pipe supervisor IPC and durable workload metadata storage.
 - [x] Add POSIX process-group termination for stopped workloads.
 - [ ] Add workload deletion/reclamation and service-manager packaging.
 - [ ] Add native OS and container runtime adapters.
