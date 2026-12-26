@@ -47,7 +47,7 @@ static int security_attributes(SECURITY_ATTRIBUTES *sa, PSECURITY_DESCRIPTOR *de
     DWORD needed=0U;
     TOKEN_USER *user=NULL;
     LPWSTR sid_text=NULL;
-    wchar_t sddl[256];
+    wchar_t sddl[512];
     int result=-1;
     if(!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token))goto done;
     (void)GetTokenInformation(token,TokenUser,NULL,0U,&needed);
@@ -55,7 +55,7 @@ static int security_attributes(SECURITY_ATTRIBUTES *sa, PSECURITY_DESCRIPTOR *de
     user=(TOKEN_USER *)malloc(needed);
     if(!user||!GetTokenInformation(token,TokenUser,user,needed,&needed))goto done;
     if(!ConvertSidToStringSidW(user->User.Sid,&sid_text))goto done;
-    if(swprintf(sddl,256U,L"O:%lsD:P(A;;GA;;;SY)(A;;GA;;;%ls)",
+    if(swprintf(sddl,512U,L"O:%lsD:P(A;;GA;;;SY)(A;;GA;;;%ls)",
                 sid_text,sid_text)<0)goto done;
     if(!ConvertStringSecurityDescriptorToSecurityDescriptorW(
             sddl,SDDL_REVISION_1,descriptor,NULL))goto done;
@@ -399,8 +399,23 @@ int opencloud_workload_supervisor_run(const char *pipe_path,const char *state_pa
     if(security_attributes(&sa,&descriptor)!=0)goto done;
     {
         unsigned long hash=2166136261UL;
+        DWORD full_length;
+        wchar_t *canonical_path;
         const wchar_t *p;
-        for(p=state_name;*p;++p){hash^=(unsigned long)(*p);hash*=16777619UL;}
+        full_length=GetFullPathNameW(state_name,0U,NULL,NULL);
+        if(full_length==0U)goto done;
+        canonical_path=(wchar_t *)calloc((size_t)full_length+1U,sizeof(wchar_t));
+        if(!canonical_path)goto done;
+        if(GetFullPathNameW(state_name,full_length+1U,canonical_path,NULL)==0U){
+            free(canonical_path);
+            goto done;
+        }
+        for(p=canonical_path;*p;++p){
+            if(*p==L'/')* (wchar_t *)p=L'\\';
+        }
+        (void)CharUpperBuffW(canonical_path,(DWORD)wcslen(canonical_path));
+        for(p=canonical_path;*p;++p){hash^=(unsigned long)(*p);hash*=16777619UL;}
+        free(canonical_path);
         mutex_name=(wchar_t *)calloc(48U,sizeof(wchar_t));
         if(!mutex_name)goto done;
         swprintf(mutex_name,48U,L"Local\\OpenCloudState-%08lx",hash);
