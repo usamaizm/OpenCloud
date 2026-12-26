@@ -112,6 +112,17 @@ static int write_exact(HANDLE h, const void *buffer, DWORD length)
     return 0;
 }
 
+static void wait_for_pipe_drain(HANDLE pipe)
+{
+    ULONGLONG started=GetTickCount64();
+    for(;;){
+        DWORD available=0U;
+        if(!PeekNamedPipe(pipe,NULL,0U,NULL,&available,NULL)||available==0U)return;
+        if(GetTickCount64()-started>5000U)return;
+        Sleep(5U);
+    }
+}
+
 static void put32(BYTE *p, uint32_t v)
 {
     p[0]=(BYTE)v; p[1]=(BYTE)(v>>8U); p[2]=(BYTE)(v>>16U); p[3]=(BYTE)(v>>24U);
@@ -421,7 +432,8 @@ int opencloud_workload_supervisor_run(const char *pipe_path,const char *state_pa
             }
             free(request);free(response);
         }
-        FlushFileBuffers(pipe);DisconnectNamedPipe(pipe);CloseHandle(pipe);
+        wait_for_pipe_drain(pipe);
+        DisconnectNamedPipe(pipe);CloseHandle(pipe);
         for(i=0U;i<manager->count;++i){
             opencloud_workload_record *record=&manager->records[i];
             if(record->state==OPENCLOUD_WORKLOAD_STATE_RUNNING){
