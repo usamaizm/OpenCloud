@@ -1,7 +1,14 @@
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include "opencloud/transport.h"
 #include "opencloud/identity.h"
 
 #include <limits.h>
+#if !defined(_WIN32)
+#include <pthread.h>
+#include <signal.h>
+#endif
 #include <stdio.h>
 #include <string.h>
 #if !defined(_WIN32)
@@ -13,6 +20,60 @@
 #include <openssl/pem.h>
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
+
+#if !defined(_WIN32)
+static int sigpipe_block(sigset_t *previous_mask, int *was_pending)
+{
+    sigset_t blocked;
+    sigset_t pending;
+    if (sigemptyset(&blocked) != 0 || sigaddset(&blocked, SIGPIPE) != 0 ||
+        pthread_sigmask(SIG_BLOCK, &blocked, previous_mask) != 0)
+        return 0;
+    if (sigpending(&pending) != 0) {
+        (void)pthread_sigmask(SIG_SETMASK, previous_mask, NULL);
+        return 0;
+    }
+    *was_pending = sigismember(&pending, SIGPIPE) == 1;
+    return 1;
+}
+
+static void sigpipe_restore(const sigset_t *previous_mask, int was_pending,
+                            int consume_new_signal)
+{
+    sigset_t blocked;
+    sigset_t pending;
+    if (consume_new_signal && !was_pending &&
+        sigemptyset(&blocked) == 0 && sigaddset(&blocked, SIGPIPE) == 0 &&
+        sigpending(&pending) == 0 && sigismember(&pending, SIGPIPE) == 1) {
+        int received_signal = 0;
+        (void)sigwait(&blocked, &received_signal);
+    }
+    (void)pthread_sigmask(SIG_SETMASK, previous_mask, NULL);
+}
+
+static int ssl_write_ex_without_sigpipe(SSL *session, const void *data,
+                                        size_t length, size_t *written)
+{
+    sigset_t previous_mask;
+    int was_pending = 0;
+    int result;
+    if (!sigpipe_block(&previous_mask, &was_pending)) return 0;
+    result = SSL_write_ex(session, data, length, written);
+    sigpipe_restore(&previous_mask, was_pending, result != 1);
+    return result;
+}
+
+static int ssl_shutdown_without_sigpipe(SSL *session)
+{
+    sigset_t previous_mask;
+    int was_pending = 0;
+    int result;
+    if (!sigpipe_block(&previous_mask, &was_pending)) return -1;
+    result = SSL_shutdown(session);
+    sigpipe_restore(&previous_mask, was_pending, result < 0);
+    return result;
+}
+#endif
 
 static int make_identity_path(char *output, size_t capacity,
                               const char *directory, const char *filename)
@@ -172,7 +233,11 @@ opencloud_transport_result opencloud_tls_channel_write(
         return OPENCLOUD_TRANSPORT_ERROR_ARGUMENT;
     }
     session = (SSL *)channel->session;
+#if defined(_WIN32)
     if (SSL_write_ex(session, data, length, &written) != 1 || written != length) {
+#else
+    if (ssl_write_ex_without_sigpipe(session, data, length, &written) != 1 || written != length) {
+#endif
         return OPENCLOUD_TRANSPORT_ERROR_IO;
     }
     return OPENCLOUD_TRANSPORT_OK;
@@ -197,7 +262,11 @@ void opencloud_tls_channel_close(opencloud_tls_channel *channel)
     if (channel == NULL) return;
     if (channel->session != NULL) {
         SSL *session = (SSL *)channel->session;
+#if defined(_WIN32)
         (void)SSL_shutdown(session);
+#else
+        (void)ssl_shutdown_without_sigpipe(session);
+#endif
         SSL_free(session);
     }
     if (channel->context != NULL) SSL_CTX_free((SSL_CTX *)channel->context);
