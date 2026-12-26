@@ -331,7 +331,8 @@ opencloud_cluster_result opencloud_cluster_trust_load(
 #if !defined(_WIN32)
     {
         struct stat metadata;
-        if (stat(path, &metadata) != 0 || (metadata.st_mode & 077U) != 0U)
+        if (stat(path, &metadata) != 0 || !S_ISREG(metadata.st_mode) ||
+            (metadata.st_mode & 077U) != 0U)
             return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
     }
 #else
@@ -465,7 +466,8 @@ opencloud_cluster_result opencloud_cluster_snapshot_load(
 #if !defined(_WIN32)
     {
         struct stat metadata;
-        if (stat(path, &metadata) != 0 || (metadata.st_mode & 077U) != 0U)
+        if (stat(path, &metadata) != 0 || !S_ISREG(metadata.st_mode) ||
+            (metadata.st_mode & 077U) != 0U)
             return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
     }
 #else
