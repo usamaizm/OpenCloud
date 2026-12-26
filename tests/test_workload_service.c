@@ -132,6 +132,19 @@ int main(void)
     atomic_store(&service.running, 0);
     assert(pthread_join(thread, NULL) == 0);
     assert(service.result == 0);
+    {
+        unsigned char state_bytes[4];
+        int state_fd = open(state_path, O_RDONLY);
+        assert(state_fd >= 0);
+        assert(lseek(state_fd, (off_t)(24U + 9340U + 5204U), SEEK_SET) >= 0);
+        assert(read(state_fd, state_bytes, sizeof(state_bytes)) == (ssize_t)sizeof(state_bytes));
+        close(state_fd);
+        (void)fprintf(stderr, "shutdown-task state in snapshot: %u\n",
+                      (unsigned int)state_bytes[0] |
+                      ((unsigned int)state_bytes[1] << 8U) |
+                      ((unsigned int)state_bytes[2] << 16U) |
+                      ((unsigned int)state_bytes[3] << 24U));
+    }
 
     atomic_store(&service.running, 1);
     request_init(&request, OPENCLOUD_WORKLOAD_RPC_INSPECT);
