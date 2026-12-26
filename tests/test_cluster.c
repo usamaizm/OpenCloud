@@ -160,6 +160,19 @@ int main(void)
         /* Saving over an existing destination must replace it without a gap. */
         assert(opencloud_cluster_snapshot_save("opencloud-cluster-snapshot.db", &cluster) ==
             OPENCLOUD_CLUSTER_OK);
+        {
+            FILE *invalid = fopen("opencloud-cluster-snapshot.db", "w");
+            assert(invalid != NULL);
+            assert(fprintf(invalid,
+                "node-b|%s|Linux|x86_64|8|17179869184\n"
+                "node-b|%s|Linux|x86_64|8|17179869184\n",
+                cluster.peers[0].fingerprint, cluster.peers[0].fingerprint) > 0);
+            assert(fclose(invalid) == 0);
+            assert(opencloud_cluster_snapshot_load("opencloud-cluster-snapshot.db", &snapshot) ==
+                OPENCLOUD_CLUSTER_ERROR_PROTOCOL);
+            assert(opencloud_cluster_snapshot_save("opencloud-cluster-snapshot.db", &cluster) ==
+                OPENCLOUD_CLUSTER_OK);
+        }
     }
     (void)remove("opencloud-cluster-snapshot.db");
     (void)remove("opencloud-trust-test.db.tmp");
