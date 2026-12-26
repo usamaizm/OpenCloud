@@ -34,6 +34,18 @@ opencloud_cluster_session_result opencloud_cluster_session_init(
     return OPENCLOUD_CLUSTER_SESSION_OK;
 }
 
+opencloud_cluster_session_result opencloud_cluster_session_accept_challenge(
+    opencloud_cluster_session *session,
+    const unsigned char challenge[OPENCLOUD_CLUSTER_SESSION_CHALLENGE_SIZE])
+{
+    if (session == NULL || challenge == NULL)
+        return OPENCLOUD_CLUSTER_SESSION_ERROR_ARGUMENT;
+    (void)memset(session, 0, sizeof(*session));
+    (void)memcpy(session->challenge, challenge, sizeof(session->challenge));
+    session->initialized = 1;
+    return OPENCLOUD_CLUSTER_SESSION_OK;
+}
+
 opencloud_cluster_session_result opencloud_cluster_session_encode(
     opencloud_cluster_session *session, const void *payload, size_t payload_length,
     unsigned char *output, size_t output_capacity, size_t *output_length)
