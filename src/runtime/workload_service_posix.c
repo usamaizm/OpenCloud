@@ -500,7 +500,7 @@ int opencloud_workload_supervisor_run(
                         manager, record->spec.workload_id, monotonic_seconds());
                 if (stop_result != OPENCLOUD_WORKLOAD_MANAGER_OK) {
                     (void)fprintf(stderr,
-                        "OpenCloud: failed to stop workload '%s' during shutdown: %s\\n",
+                        "OpenCloud: failed to stop workload '%s' during shutdown: %s\n",
                         record->spec.workload_id,
                         opencloud_workload_manager_result_name(stop_result));
                     shutdown_error = 1;
