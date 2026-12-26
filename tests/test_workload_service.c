@@ -164,6 +164,12 @@ int main(void)
     (void)snprintf(request.workload_id, sizeof(request.workload_id), "shutdown-task");
     assert(opencloud_workload_client_call(socket_path, &request, response) == 0);
     assert(response->result == OPENCLOUD_WORKLOAD_MANAGER_OK);
+    if (response->records[0].state != OPENCLOUD_WORKLOAD_STATE_STOPPED) {
+        (void)fprintf(stderr, "shutdown-task restored state=%s exit_code=%d\\n",
+            opencloud_workload_state_name(response->records[0].state),
+            response->records[0].exit_code);
+        (void)fflush(stderr);
+    }
     assert(response->records[0].state == OPENCLOUD_WORKLOAD_STATE_STOPPED);
 
     atomic_store(&service.running, 0);
