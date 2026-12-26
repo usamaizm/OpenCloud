@@ -103,3 +103,8 @@ Inventory snapshots are stored separately from the trust registry in a strict te
 The agent reconnects after transport failure using exponential backoff capped at 30 seconds. It sends inventory immediately after JOIN, then refreshes it every five heartbeat intervals, capped at one hour, so updated capability readings are persisted without requiring reconnect. A coordinator shutdown interrupts active peer sockets so worker threads can exit. TLS handshakes are bounded by a short socket timeout; established peer reads use the heartbeat lease timeout so ordinary heartbeat intervals do not cause idle disconnects.
 
 This remains an early control-plane implementation: no nonblocking event loop, connect deadline, authorization roles, replay protection, inventory version negotiation, coordinator failover, or workload control plane. A trust bundle is a local operator-managed file; certificate enrollment and rotation are not automated.
+
+
+## Replay protection and authorization design
+
+The current cluster protocol does not yet provide replay protection or authorization roles. The required next protocol revision is specified in [Cluster Session Security](CLUSTER_SESSION_SECURITY.md): fresh per-connection cryptographic challenges, challenge-bound application envelopes, per-direction sequence validation, and least-privilege local peer roles. This is a design document, not an implemented security feature. Do not expose remote workload control until its required tests pass.
