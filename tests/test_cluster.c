@@ -33,6 +33,16 @@ int main(void)
     (void)strcpy(event.fingerprint, "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F");
     assert(opencloud_cluster_apply(&cluster, &event, "wrong-channel-pin", 100U) ==
            OPENCLOUD_CLUSTER_ERROR_IDENTITY_MISMATCH);
+    assert(opencloud_cluster_set_peer_role(&cluster, "node-b",
+        OPENCLOUD_CLUSTER_ROLE_OBSERVER) == OPENCLOUD_CLUSTER_OK);
+    assert(opencloud_cluster_authorize_message(&cluster, "node-b",
+        "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F",
+        OPENCLOUD_MESSAGE_CLUSTER_JOIN) == OPENCLOUD_CLUSTER_ERROR_UNAUTHORIZED);
+    assert(opencloud_cluster_apply(&cluster, &event,
+        "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F",
+        100U) == OPENCLOUD_CLUSTER_ERROR_UNAUTHORIZED);
+    assert(opencloud_cluster_set_peer_role(&cluster, "node-b",
+        OPENCLOUD_CLUSTER_ROLE_WORKER) == OPENCLOUD_CLUSTER_OK);
     assert(opencloud_cluster_apply(&cluster, &event, "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F", 100U) ==
            OPENCLOUD_CLUSTER_OK);
 
@@ -115,14 +125,32 @@ int main(void)
     (void)remove("opencloud-cluster-snapshot.db");
     (void)remove("opencloud-trust-test.db.tmp");
     (void)remove("opencloud-trust-test.db");
+    assert(opencloud_cluster_set_peer_role(&cluster, "node-b",
+        OPENCLOUD_CLUSTER_ROLE_OBSERVER) == OPENCLOUD_CLUSTER_OK);
     assert(opencloud_cluster_trust_save("opencloud-trust-test.db", &cluster) == OPENCLOUD_CLUSTER_OK);
     {
         opencloud_cluster loaded;
+        FILE *invalid;
         opencloud_cluster_init(&loaded);
         assert(opencloud_cluster_trust_load("opencloud-trust-test.db", &loaded) == OPENCLOUD_CLUSTER_OK);
         assert(loaded.peer_count == 1U);
         assert(strcmp(loaded.peers[0].node_id, "node-b") == 0);
         assert(strcmp(loaded.peers[0].fingerprint, cluster.peers[0].fingerprint) == 0);
+        assert(loaded.peers[0].role == OPENCLOUD_CLUSTER_ROLE_OBSERVER);
+        invalid = fopen("opencloud-trust-test.db", "w");
+        assert(invalid != NULL);
+        assert(fprintf(invalid, "OCLDTRUST2\\nnode-b=%s|root\\n",
+            cluster.peers[0].fingerprint) > 0);
+        assert(fclose(invalid) == 0);
+        assert(opencloud_cluster_trust_load("opencloud-trust-test.db", &loaded) ==
+            OPENCLOUD_CLUSTER_ERROR_PROTOCOL);
+        invalid = fopen("opencloud-trust-test.db", "w");
+        assert(invalid != NULL);
+        assert(fprintf(invalid, "node-b=%s\\n", cluster.peers[0].fingerprint) > 0);
+        assert(fclose(invalid) == 0);
+        assert(opencloud_cluster_trust_load("opencloud-trust-test.db", &loaded) ==
+            OPENCLOUD_CLUSTER_OK);
+        assert(loaded.peers[0].role == OPENCLOUD_CLUSTER_ROLE_WORKER);
     }
     (void)remove("opencloud-trust-test.db");
     (void)puts("OpenCloud cluster membership tests passed.");
