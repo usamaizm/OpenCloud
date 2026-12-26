@@ -56,7 +56,7 @@ static FILE *windows_create_private_file(const char *path)
     TOKEN_USER *user = NULL;
     BYTE system_sid[SECURITY_MAX_SID_SIZE];
     DWORD system_sid_size = sizeof(system_sid);
-    BYTE acl_storage[256];
+    DWORD acl_storage[64];
     PACL acl = (PACL)acl_storage;
     SECURITY_DESCRIPTOR descriptor;
     SECURITY_ATTRIBUTES attributes;
