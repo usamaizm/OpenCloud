@@ -44,8 +44,12 @@ opencloud_workload_result opencloud_workload_poll(opencloud_workload_process *p,
 static int signal_workload(pid_t process_id, int signal_number)
 {
  if(kill(-process_id,signal_number)==0)return 0;
- if(errno!=ESRCH)return -1;
- /* Fall back to the leader if a process group was not established. */
+ /*
+  * Some sandboxed hosts deny process-group signaling (EPERM) even when
+  * signaling the child directly is permitted. Fall back to the leader for
+  * both an absent group and a denied group operation.
+  */
+ if(errno!=ESRCH&&errno!=EPERM)return -1;
  if(kill(process_id,signal_number)==0||errno==ESRCH)return 0;
  return -1;
 }
