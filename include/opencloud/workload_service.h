@@ -39,7 +39,7 @@ typedef int (*opencloud_workload_service_continue_fn)(void *context);
 
 /* Hosted supervisor. POSIX uses an owner-only Unix-domain socket and state
  * files. Windows uses a local named pipe (\\\\.\\pipe\\...) restricted by
- * DACL to the object owner and LocalSystem, plus an owner-validated state file. */
+ * DACL to the current user and LocalSystem, plus a state file owned by the current user. */
 int opencloud_workload_supervisor_run(
     const char *socket_path, const char *state_path,
     opencloud_workload_service_continue_fn should_continue, void *context);
