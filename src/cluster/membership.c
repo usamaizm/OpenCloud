@@ -88,6 +88,26 @@ static int valid_node_id(const char *value)
     return 1;
 }
 
+static const char *cluster_role_name(opencloud_cluster_role role)
+{
+    switch (role) {
+    case OPENCLOUD_CLUSTER_ROLE_WORKER: return "worker";
+    case OPENCLOUD_CLUSTER_ROLE_OBSERVER: return "observer";
+    case OPENCLOUD_CLUSTER_ROLE_OPERATOR: return "operator";
+    default: return NULL;
+    }
+}
+
+static int cluster_role_parse(const char *name, opencloud_cluster_role *role)
+{
+    if (name == NULL || role == NULL) return 0;
+    if (strcmp(name, "worker") == 0) *role = OPENCLOUD_CLUSTER_ROLE_WORKER;
+    else if (strcmp(name, "observer") == 0) *role = OPENCLOUD_CLUSTER_ROLE_OBSERVER;
+    else if (strcmp(name, "operator") == 0) *role = OPENCLOUD_CLUSTER_ROLE_OPERATOR;
+    else return 0;
+    return 1;
+}
+
 opencloud_cluster_result opencloud_cluster_trust_save(
     const char *path, const opencloud_cluster *cluster)
 {
@@ -109,10 +129,13 @@ opencloud_cluster_result opencloud_cluster_trust_save(
 #else
     if (_chmod(temporary, _S_IREAD | _S_IWRITE) != 0) failed = 1;
 #endif
+    if (!failed && fprintf(file, "OCLDTRUST2\n") < 0) failed = 1;
     for (i = 0U; !failed && i < cluster->peer_count; ++i) {
         const opencloud_cluster_peer *peer = &cluster->peers[i];
+        const char *role = cluster_role_name(peer->role);
         if (!valid_node_id(peer->node_id) || !valid_fingerprint(peer->fingerprint) ||
-            fprintf(file, "%s=%s\n", peer->node_id, peer->fingerprint) < 0)
+            role == NULL ||
+            fprintf(file, "%s=%s|%s\n", peer->node_id, peer->fingerprint, role) < 0)
             failed = 1;
     }
     if (fflush(file) != 0) failed = 1;
@@ -135,8 +158,10 @@ opencloud_cluster_result opencloud_cluster_trust_load(
     const char *path, opencloud_cluster *cluster)
 {
     FILE *file;
-    char line[OPENCLOUD_CLUSTER_NODE_ID_SIZE + OPENCLOUD_CLUSTER_FINGERPRINT_SIZE + 4U];
+    char line[OPENCLOUD_CLUSTER_NODE_ID_SIZE + OPENCLOUD_CLUSTER_FINGERPRINT_SIZE + 32U];
     opencloud_cluster loaded;
+    int first_line = 1;
+    int version_two = 0;
     if (path == NULL || path[0] == '\0' || cluster == NULL)
         return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
 #if !defined(_WIN32)
@@ -150,28 +175,57 @@ opencloud_cluster_result opencloud_cluster_trust_load(
     if (file == NULL) return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
     opencloud_cluster_init(&loaded);
     while (fgets(line, (int)sizeof(line), file) != NULL) {
-        char *separator = strchr(line, '=');
-        char *newline;
-        if (strchr(line, '\n') == NULL && !feof(file)) {
-            (void)fclose(file); return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+        char *newline = strchr(line, '\n');
+        char *separator;
+        char *role_separator;
+        opencloud_cluster_role role = OPENCLOUD_CLUSTER_ROLE_WORKER;
+        if (newline == NULL) {
+            (void)fclose(file);
+            return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
         }
-        newline = strchr(line, '\n');
-        if (newline != NULL) {
-            *newline = '\0';
-            if (newline > line && newline[-1] == '\r') newline[-1] = '\0';
+        *newline = '\0';
+        if (newline > line && newline[-1] == '\r') newline[-1] = '\0';
+        if (first_line != 0) {
+            first_line = 0;
+            if (strcmp(line, "OCLDTRUST2") == 0) {
+                version_two = 1;
+                continue;
+            }
         }
-        if (separator == NULL || newline == NULL) {
-            (void)fclose(file); return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+        separator = strchr(line, '=');
+        if (separator == NULL || strchr(separator + 1, '=') != NULL) {
+            (void)fclose(file);
+            return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
         }
         *separator = '\0';
+        role_separator = strchr(separator + 1, '|');
+        if (version_two != 0) {
+            if (role_separator == NULL || strchr(role_separator + 1, '|') != NULL) {
+                (void)fclose(file);
+                return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+            }
+            *role_separator = '\0';
+            if (!cluster_role_parse(role_separator + 1, &role)) {
+                (void)fclose(file);
+                return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+            }
+        } else if (role_separator != NULL) {
+            (void)fclose(file);
+            return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+        }
         if (!valid_node_id(line) || !valid_fingerprint(separator + 1) ||
+            opencloud_cluster_find(&loaded, line) != NULL ||
             opencloud_cluster_approve_peer(&loaded, line, separator + 1) !=
+                OPENCLOUD_CLUSTER_OK ||
+            opencloud_cluster_set_peer_role(&loaded, line, role) !=
                 OPENCLOUD_CLUSTER_OK) {
-            (void)fclose(file); return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+            (void)fclose(file);
+            return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
         }
     }
     if (ferror(file) != 0) {
-        (void)fclose(file); return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+        (void)fclose(file);
+        return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
     }
     (void)fclose(file);
     *cluster = loaded;
@@ -551,6 +605,8 @@ opencloud_cluster_result opencloud_cluster_inventory_apply(
     if (strcmp(peer->fingerprint, inventory->fingerprint) != 0 ||
         strcmp(inventory->fingerprint, authenticated_peer_fingerprint) != 0)
         return OPENCLOUD_CLUSTER_ERROR_IDENTITY_MISMATCH;
+    if (peer->role != OPENCLOUD_CLUSTER_ROLE_WORKER)
+        return OPENCLOUD_CLUSTER_ERROR_UNAUTHORIZED;
     if (peer->state != OPENCLOUD_CLUSTER_PEER_ONLINE)
         return OPENCLOUD_CLUSTER_ERROR_NOT_MEMBER;
     (void)memcpy(peer->operating_system, inventory->operating_system,
