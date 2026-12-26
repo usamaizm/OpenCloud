@@ -139,14 +139,14 @@ int main(void)
         assert(loaded.peers[0].role == OPENCLOUD_CLUSTER_ROLE_OBSERVER);
         invalid = fopen("opencloud-trust-test.db", "w");
         assert(invalid != NULL);
-        assert(fprintf(invalid, "OCLDTRUST2\\nnode-b=%s|root\\n",
+        assert(fprintf(invalid, "OCLDTRUST2\nnode-b=%s|root\n",
             cluster.peers[0].fingerprint) > 0);
         assert(fclose(invalid) == 0);
         assert(opencloud_cluster_trust_load("opencloud-trust-test.db", &loaded) ==
             OPENCLOUD_CLUSTER_ERROR_PROTOCOL);
         invalid = fopen("opencloud-trust-test.db", "w");
         assert(invalid != NULL);
-        assert(fprintf(invalid, "node-b=%s\\n", cluster.peers[0].fingerprint) > 0);
+        assert(fprintf(invalid, "node-b=%s\n", cluster.peers[0].fingerprint) > 0);
         assert(fclose(invalid) == 0);
         assert(opencloud_cluster_trust_load("opencloud-trust-test.db", &loaded) ==
             OPENCLOUD_CLUSTER_OK);
