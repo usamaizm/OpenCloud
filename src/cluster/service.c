@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include "opencloud/cluster_service.h"
+#include "opencloud/cluster_session.h"
 #include "opencloud/identity.h"
 #include "opencloud/tcp.h"
 #include "opencloud/transport.h"
@@ -74,6 +75,7 @@ typedef struct oc_cluster_peer_task {
     oc_cluster_server *server;
     opencloud_socket socket_handle;
     opencloud_tls_channel channel;
+    opencloud_cluster_session session;
     char fingerprint[OPENCLOUD_IDENTITY_FINGERPRINT_MAX];
     size_t peer_index;
     int active;
@@ -112,11 +114,17 @@ static void *oc_cluster_peer_main(void *argument)
     oc_cluster_peer_task *task = (oc_cluster_peer_task *)argument;
     oc_cluster_server *server = task->server;
     while (server->should_continue(server->callback_context) != 0) {
+        unsigned char wire_payload[OPENCLOUD_CLUSTER_INVENTORY_PAYLOAD_SIZE + OPENCLOUD_CLUSTER_SESSION_HEADER_SIZE];
         unsigned char payload[OPENCLOUD_CLUSTER_INVENTORY_PAYLOAD_SIZE];
+        size_t payload_length = 0U;
         opencloud_message message;
-        if (opencloud_protocol_receive(&task->channel, &message, payload,
-                sizeof(payload)) != OPENCLOUD_TRANSPORT_OK)
+        if (opencloud_protocol_receive(&task->channel, &message, wire_payload,
+                sizeof(wire_payload)) != OPENCLOUD_TRANSPORT_OK ||
+            opencloud_cluster_session_decode(&task->session, wire_payload,
+                message.payload_length, payload, sizeof(payload),
+                &payload_length) != OPENCLOUD_CLUSTER_SESSION_OK)
             break;
+        message.payload_length = (uint32_t)payload_length;
         oc_mutex_lock(&server->mutex);
         opencloud_cluster_expire(&server->registry, monotonic_seconds(),
                                  server->heartbeat_timeout_seconds);
@@ -188,7 +196,7 @@ static int oc_cluster_start_task(oc_cluster_server *server, opencloud_socket soc
             if (server->occupied[peer_index] == 0) {
                 oc_mutex_unlock(&server->mutex);
                 return oc_cluster_start_task(server, socket_handle, channel,
-                    fingerprint, peer_index);
+                    fingerprint, peer_index, session);
             }
             oc_mutex_unlock(&server->mutex);
         }
@@ -211,6 +219,7 @@ static int oc_cluster_start_task(oc_cluster_server *server, opencloud_socket soc
     task->server = server;
     task->socket_handle = socket_handle;
     task->channel = *channel;
+    task->session = *session;
     task->peer_index = peer_index;
     (void)snprintf(task->fingerprint, sizeof(task->fingerprint), "%s", fingerprint);
     task->active = 1;
@@ -292,6 +301,7 @@ int opencloud_cluster_serve(
     while (should_continue(context) != 0) {
         opencloud_socket accepted = OPENCLOUD_INVALID_SOCKET;
         opencloud_tls_channel channel = {0};
+        opencloud_cluster_session session;
         char fingerprint[OPENCLOUD_IDENTITY_FINGERPRINT_MAX];
         size_t peer_index;
         const opencloud_cluster_peer *peer = NULL;
@@ -314,6 +324,12 @@ int opencloud_cluster_serve(
             opencloud_tcp_close(accepted);
             continue;
         }
+        if (opencloud_cluster_session_server_handshake(&channel, &session) !=
+                OPENCLOUD_CLUSTER_SESSION_OK) {
+            opencloud_tls_channel_close(&channel);
+            opencloud_tcp_close(accepted);
+            continue;
+        }
         {
             const uint64_t timeout_ms = heartbeat_timeout_seconds * 1000U;
             const uint32_t bounded_timeout = timeout_ms > 86400000U ?
@@ -329,7 +345,7 @@ int opencloud_cluster_serve(
         }
         oc_mutex_unlock(&server.mutex);
         if (peer == NULL || !oc_cluster_start_task(&server, accepted, &channel,
-                fingerprint, peer_index)) {
+                fingerprint, peer_index, &session)) {
             opencloud_tls_channel_close(&channel);
             opencloud_tcp_close(accepted);
         }
@@ -427,11 +443,47 @@ int opencloud_cluster_serve_peer(
     return result;
 }
 
+static opencloud_cluster_result session_send_payload(
+    opencloud_tls_channel *channel, opencloud_cluster_session *session,
+    uint16_t message_type, const unsigned char *payload, size_t payload_length)
+{
+    unsigned char envelope[OPENCLOUD_CLUSTER_INVENTORY_PAYLOAD_SIZE +
+        OPENCLOUD_CLUSTER_SESSION_HEADER_SIZE];
+    size_t envelope_length = 0U;
+    if (payload_length > OPENCLOUD_CLUSTER_INVENTORY_PAYLOAD_SIZE ||
+        opencloud_cluster_session_encode(session, payload, payload_length,
+            envelope, sizeof(envelope), &envelope_length) !=
+                OPENCLOUD_CLUSTER_SESSION_OK)
+        return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+    if (opencloud_protocol_send(channel, message_type, envelope,
+            (uint32_t)envelope_length) != OPENCLOUD_TRANSPORT_OK)
+        return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+    return OPENCLOUD_CLUSTER_OK;
+}
+
+static opencloud_cluster_result send_cluster_event(
+    opencloud_tls_channel *channel, opencloud_cluster_session *session,
+    uint16_t message_type, const char *node_id, const char *fingerprint)
+{
+    opencloud_cluster_event event;
+    unsigned char payload[OPENCLOUD_CLUSTER_PEER_PAYLOAD_SIZE];
+    (void)memset(&event, 0, sizeof(event));
+    event.message_type = message_type;
+    (void)snprintf(event.node_id, sizeof(event.node_id), "%s", node_id);
+    (void)snprintf(event.fingerprint, sizeof(event.fingerprint), "%s", fingerprint);
+    if (opencloud_cluster_event_encode(&event, payload, sizeof(payload)) !=
+            OPENCLOUD_CLUSTER_OK)
+        return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+    return session_send_payload(channel, session, message_type, payload, sizeof(payload));
+}
+
 static opencloud_cluster_result send_local_inventory(
-    opencloud_tls_channel *channel, const char *node_id, const char *fingerprint)
+    opencloud_tls_channel *channel, opencloud_cluster_session *session,
+    const char *node_id, const char *fingerprint)
 {
     const opencloud_platform_info platform = opencloud_get_platform_info();
     opencloud_cluster_inventory inventory;
+    unsigned char payload[OPENCLOUD_CLUSTER_INVENTORY_PAYLOAD_SIZE];
     (void)memset(&inventory, 0, sizeof(inventory));
     (void)snprintf(inventory.node_id, sizeof(inventory.node_id), "%s", node_id);
     (void)snprintf(inventory.fingerprint, sizeof(inventory.fingerprint), "%s", fingerprint);
@@ -441,7 +493,11 @@ static opencloud_cluster_result send_local_inventory(
         platform.architecture != NULL ? platform.architecture : "unknown");
     inventory.logical_cpu_count = platform.logical_cpu_count;
     inventory.memory_bytes = platform.physical_memory_bytes;
-    return opencloud_cluster_inventory_send(channel, &inventory);
+    if (opencloud_cluster_inventory_encode(&inventory, payload, sizeof(payload)) !=
+            OPENCLOUD_CLUSTER_OK)
+        return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+    return session_send_payload(channel, session, OPENCLOUD_MESSAGE_CLUSTER_INVENTORY,
+        payload, sizeof(payload));
 }
 
 static int opencloud_cluster_agent_once(
@@ -453,6 +509,7 @@ static int opencloud_cluster_agent_once(
 {
     opencloud_socket socket_handle = OPENCLOUD_INVALID_SOCKET;
     opencloud_tls_channel channel = {0};
+    opencloud_cluster_session session;
     char own_fingerprint[OPENCLOUD_IDENTITY_FINGERPRINT_MAX];
     int result = 1;
     if (host == NULL || service == NULL || identity_directory == NULL ||
@@ -476,10 +533,13 @@ static int opencloud_cluster_agent_once(
         (void)fprintf(stderr, "Coordinator TLS authentication failed.\n");
         goto cleanup;
     }
-    if (opencloud_cluster_send(&channel, OPENCLOUD_MESSAGE_CLUSTER_JOIN,
+    if (opencloud_cluster_session_client_handshake(&channel, &session) !=
+            OPENCLOUD_CLUSTER_SESSION_OK)
+        goto cleanup;
+    if (send_cluster_event(&channel, &session, OPENCLOUD_MESSAGE_CLUSTER_JOIN,
             node_id, own_fingerprint) != OPENCLOUD_CLUSTER_OK)
         goto cleanup;
-    if (send_local_inventory(&channel, node_id, own_fingerprint) != OPENCLOUD_CLUSTER_OK)
+    if (send_local_inventory(&channel, &session, node_id, own_fingerprint) != OPENCLOUD_CLUSTER_OK)
         goto cleanup;
     (void)printf("Joined cluster as '%s'.\n", node_id);
     {
@@ -494,19 +554,20 @@ static int opencloud_cluster_agent_once(
             ++inventory_elapsed;
             if (heartbeat_elapsed >= heartbeat_interval_seconds) {
                 heartbeat_elapsed = 0U;
-                if (opencloud_cluster_send(&channel, OPENCLOUD_MESSAGE_CLUSTER_HEARTBEAT,
-                        node_id, own_fingerprint) != OPENCLOUD_CLUSTER_OK)
+                if (send_cluster_event(&channel, &session,
+                        OPENCLOUD_MESSAGE_CLUSTER_HEARTBEAT, node_id,
+                        own_fingerprint) != OPENCLOUD_CLUSTER_OK)
                     goto cleanup;
             }
             if (inventory_elapsed >= inventory_interval) {
                 inventory_elapsed = 0U;
-                if (send_local_inventory(&channel, node_id, own_fingerprint) !=
-                    OPENCLOUD_CLUSTER_OK)
+                if (send_local_inventory(&channel, &session, node_id,
+                        own_fingerprint) != OPENCLOUD_CLUSTER_OK)
                     goto cleanup;
             }
         }
     }
-    (void)opencloud_cluster_send(&channel, OPENCLOUD_MESSAGE_CLUSTER_LEAVE,
+    (void)send_cluster_event(&channel, &session, OPENCLOUD_MESSAGE_CLUSTER_LEAVE,
         node_id, own_fingerprint);
     result = 0;
 cleanup:
