@@ -153,7 +153,7 @@ int main(void)
     assert(opencloud_workload_client_call(pipe_path,&request,response)==0);
     assert(response->record_count==1U);
     assert(strcmp(response->records[0].spec.workload_id,"windows-stop")==0);
-    atomic_store(&service.running,0);
+    InterlockedExchange(&service.running,0);
     assert(WaitForSingleObject(thread,10000U)==WAIT_OBJECT_0);
     assert(service.result==0);
     CloseHandle(thread);
