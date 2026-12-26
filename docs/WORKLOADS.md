@@ -43,6 +43,20 @@ Arguments are passed as individual argv entries; no shell expansion or quoting o
 
 The supervisor serializes requests and process lifecycle operations. It allows one supervisor to hold a given state file at a time using an advisory lock. The manager has a fixed capacity of 64 records. `workload delete` removes accepted or terminal records and reclaims their slots; running workloads must be stopped first. The service is foreground-only and should be managed by the host's service manager in production.
 
+### systemd deployment (Linux)
+
+The repository includes `packaging/systemd/opencloud-workload-supervisor.service` as an example foreground-service deployment. Install the OpenCloud binary at `/usr/bin/opencloud`, create a dedicated unprivileged `opencloud` user and group, install the unit, then enable it:
+
+```sh
+sudo install -D -m 0644 packaging/systemd/opencloud-workload-supervisor.service \
+  /etc/systemd/system/opencloud-workload-supervisor.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now opencloud-workload-supervisor.service
+sudo systemctl status opencloud-workload-supervisor.service
+```
+
+The unit uses systemd-managed runtime and state directories, a restrictive umask, no Linux capabilities, and filesystem/kernel hardening. `KillMode=control-group` asks systemd to stop remaining workload descendants when the service is stopped or restarted. Workloads run as the same unprivileged account and inherit the unit's systemd restrictions; adapt the hardening profile deliberately if workloads require additional filesystem access or OS features. Do not run this unit as root. This is an example Linux deployment unit, not a native Windows Service integration.
+
 ## Durable metadata and recovery
 
 The supervisor atomically replaces a versioned snapshot after metadata changes and as captured output advances. Snapshot and lock files are created with owner-only permissions. Snapshot format version 2 is an explicit byte encoding, not a dump of C structures: the 24-byte header and fixed-size records use little-endian unsigned 32-bit and 64-bit integers, fixed-width byte arrays for identifiers, paths and argv entries, and a fixed 4 KiB output field. The record size is specified by the format and checked exactly; reserved header bits, unknown versions, invalid state values, malformed workload specifications, truncated files, and trailing bytes are rejected. This removes compiler padding, host endianness, and pointer-size dependencies from the persisted format. The previous version-1 native-layout snapshot is not migrated automatically; preserve or remove it deliberately before upgrading if it contains metadata you need. Monotonic timestamps are meaningful only within the boot/clock domain in which they were recorded.
