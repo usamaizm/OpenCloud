@@ -34,6 +34,17 @@ static wchar_t *to_wide(const char *value)
     return result;
 }
 
+static int valid_service_name(const wchar_t *name)
+{
+    const wchar_t *p;
+    if (name == NULL || *name == L'\\0') return 0;
+    for (p = name; *p != L'\\0'; ++p) {
+        if (!((*p >= L'A' && *p <= L'Z') || (*p >= L'a' && *p <= L'z') ||
+              (*p >= L'0' && *p <= L'9') || *p == L'_' || *p == L'-' || *p == L'.')) return 0;
+    }
+    return 1;
+}
+
 static char *copy_string(const char *value)
 {
     size_t n;
@@ -115,7 +126,7 @@ int opencloud_windows_service_run(const char *service_name,
     g_service_name = to_wide(service_name);
     g_pipe_path = copy_string(pipe_path);
     g_state_path = copy_string(state_path);
-    if (g_service_name == NULL || g_pipe_path == NULL || g_state_path == NULL)
+    if (g_service_name == NULL || !valid_service_name(g_service_name) || g_pipe_path == NULL || g_state_path == NULL)
         goto done;
     table[0].lpServiceName = g_service_name;
     table[0].lpServiceProc = service_main;
@@ -177,7 +188,7 @@ int opencloud_windows_service_install(const char *service_name,
     SERVICE_SID_INFO sid_info;
     DWORD length;
     int result = 1;
-    if (!name || !display || !pipe || !state) goto done;
+    if (!name || !display || !pipe || !state || !valid_service_name(name)) goto done;
     length = GetModuleFileNameW(NULL, executable, (DWORD)(sizeof(executable)/sizeof(executable[0])));
     if (length == 0U || length >= sizeof(executable)/sizeof(executable[0])) goto done;
     qexe = quote_argument(executable);
@@ -227,7 +238,7 @@ int opencloud_windows_service_uninstall(const char *service_name)
     SERVICE_STATUS status;
     ULONGLONG deadline;
     int result=1;
-    if(!name)return 1;
+    if(!name || !valid_service_name(name)){free(name);return 1;}
     manager=OpenSCManagerW(NULL,NULL,SC_MANAGER_CONNECT);
     if(!manager)goto done;
     service=OpenServiceW(manager,name,SERVICE_STOP|SERVICE_QUERY_STATUS|DELETE);
