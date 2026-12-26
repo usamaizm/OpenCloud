@@ -144,6 +144,14 @@ int main(void)
         assert(snapshot.peers[0].logical_cpu_count == 8U);
         assert(snapshot.peers[0].memory_bytes == 17179869184ULL);
         assert(strcmp(snapshot.peers[0].operating_system, "Linux") == 0);
+        /* A recovered coordinator must not treat a prior process's lease as live. */
+        snapshot.peers[0].state = OPENCLOUD_CLUSTER_PEER_ONLINE;
+        snapshot.peers[0].last_seen_seconds = 987654U;
+        opencloud_cluster_recover(&snapshot);
+        assert(snapshot.peers[0].state == OPENCLOUD_CLUSTER_PEER_APPROVED);
+        assert(snapshot.peers[0].last_seen_seconds == 0U);
+        assert(snapshot.peers[0].logical_cpu_count == 8U);
+        assert(strcmp(snapshot.peers[0].operating_system, "Linux") == 0);
 #if defined(_WIN32)
         assert(SetNamedSecurityInfoA("opencloud-cluster-snapshot.db", SE_FILE_OBJECT,
             DACL_SECURITY_INFORMATION, NULL, NULL, NULL, NULL) == ERROR_SUCCESS);
