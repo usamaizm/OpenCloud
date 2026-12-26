@@ -100,6 +100,8 @@ int main(void)
     agent_args worker_a;
     agent_args worker_b;
     opencloud_cluster restored;
+    struct stat snapshot_metadata;
+    time_t refresh_window_start;
 
     (void)mkdir(coordinator_dir, 0700);
     (void)mkdir(worker_a_dir, 0700);
@@ -157,7 +159,9 @@ int main(void)
     worker_b.result = -1;
     assert(pthread_create(&worker_a_thread, NULL, agent_main, &worker_a) == 0);
     assert(pthread_create(&worker_b_thread, NULL, agent_main, &worker_b) == 0);
-    pause_ms(2500L);
+    pause_ms(1000L);
+    refresh_window_start = time(NULL);
+    pause_ms(5500L);
     atomic_store(&running, 0);
     assert(pthread_join(worker_a_thread, NULL) == 0);
     assert(pthread_join(worker_b_thread, NULL) == 0);
@@ -170,6 +174,8 @@ int main(void)
     assert(opencloud_cluster_trust_load(trust_path, &restored) == OPENCLOUD_CLUSTER_OK);
     assert(opencloud_cluster_snapshot_load(snapshot_path, &restored) == OPENCLOUD_CLUSTER_OK);
     assert(restored.peer_count == 2U);
+    assert(stat(snapshot_path, &snapshot_metadata) == 0);
+    assert(snapshot_metadata.st_mtime >= refresh_window_start + 3);
     assert(opencloud_cluster_find(&restored, "worker-a")->operating_system[0] != '\0');
     assert(opencloud_cluster_find(&restored, "worker-b")->operating_system[0] != '\0');
 
