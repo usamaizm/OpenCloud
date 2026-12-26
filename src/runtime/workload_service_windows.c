@@ -55,7 +55,7 @@ static int security_attributes(SECURITY_ATTRIBUTES *sa, PSECURITY_DESCRIPTOR *de
     user=(TOKEN_USER *)malloc(needed);
     if(!user||!GetTokenInformation(token,TokenUser,user,needed,&needed))goto done;
     if(!ConvertSidToStringSidW(user->User.Sid,&sid_text))goto done;
-    if(swprintf(sddl,512U,L"O:%lsD:P(A;;GA;;;SY)(A;;GA;;;%ls)",
+    if(swprintf(sddl,512U,L"O:%lsD:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;%ls)",
                 sid_text,sid_text)<0)goto done;
     if(!ConvertStringSecurityDescriptorToSecurityDescriptorW(
             sddl,SDDL_REVISION_1,descriptor,NULL))goto done;
@@ -161,7 +161,7 @@ static int validate_private_file(HANDLE file)
     HANDLE token=NULL;
     DWORD needed=0U;
     TOKEN_USER *user=NULL;
-    PSID owner=NULL,system_sid=NULL,owner_rights_sid=NULL;
+    PSID owner=NULL,system_sid=NULL,admins_sid=NULL,owner_rights_sid=NULL;
     PACL dacl=NULL;
     PSECURITY_DESCRIPTOR descriptor=NULL;
     BOOL present=FALSE,defaulted=FALSE;
@@ -181,6 +181,7 @@ static int validate_private_file(HANDLE file)
        !present||dacl==NULL||
        !GetAclInformation(dacl,&acl_info,sizeof(acl_info),AclSizeInformation))goto done;
     if(!ConvertStringSidToSidW(L"S-1-5-18",&system_sid)||
+       !ConvertStringSidToSidW(L"S-1-5-32-544",&admins_sid)||
        !ConvertStringSidToSidW(L"S-1-3-4",&owner_rights_sid))goto done;
     for(i=0U;i<acl_info.AceCount;++i){
         void *ace=NULL;
@@ -191,11 +192,12 @@ static int validate_private_file(HANDLE file)
         allowed=(ACCESS_ALLOWED_ACE *)ace;
         sid=(PSID)&allowed->SidStart;
         if(!EqualSid(sid,user->User.Sid)&&!EqualSid(sid,system_sid)&&
-           !EqualSid(sid,owner_rights_sid))goto done;
+           !EqualSid(sid,admins_sid)&&!EqualSid(sid,owner_rights_sid))goto done;
     }
     result=0;
 done:
     if(system_sid)LocalFree(system_sid);
+    if(admins_sid)LocalFree(admins_sid);
     if(owner_rights_sid)LocalFree(owner_rights_sid);
     if(descriptor)LocalFree(descriptor);
     if(user)free(user);
