@@ -26,8 +26,9 @@ typedef enum opencloud_workload_result {
 /* Version 1 launches one absolute executable path with an argv vector, never a shell.
  * Zero resource limits mean "not configured"; POSIX uses rlimits and Windows uses
  * Job Object process-time and process-memory limits.
- * The child inherits stdin, while stdout and stderr are merged into a nonblocking
- * capture pipe. It receives a minimal fixed environment.
+ * POSIX children inherit stdin; the current Windows backend supplies no stdin
+ * handle. stdout and stderr are merged into a nonblocking capture pipe. The child
+ * receives a minimal fixed environment.
  */
 typedef struct opencloud_workload_spec {
     uint32_t version;
