@@ -271,7 +271,8 @@ static int cluster_list_command(const char *trust_path)
         return 1;
     }
     for (i = 0U; i < cluster.peer_count; ++i)
-        (void)printf("%s %s\n", cluster.peers[i].node_id, cluster.peers[i].fingerprint);
+        (void)printf("%s %s role=%s\n", cluster.peers[i].node_id,
+            cluster.peers[i].fingerprint, cluster_role_label(cluster.peers[i].role));
     return 0;
 }
 
