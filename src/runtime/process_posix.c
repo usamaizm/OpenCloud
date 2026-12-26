@@ -11,7 +11,7 @@
 #include <time.h>
 #include <unistd.h>
 static int child_limit(int resource, rlim_t value) { struct rlimit l; l.rlim_cur=value; l.rlim_max=value; return setrlimit(resource,&l); }
-static void close_output(opencloud_workload_process *p) { if(p->output_handle>=0) (void)close((int)p->output_handle); p->output_handle=-1; }
+static void close_output(opencloud_workload_process *p) { if(p->output_handle>=0) (void)close((int)p->output_handle); p->output_handle=-1;p->process_handle=-1;p->job_handle=-1; }
 opencloud_workload_result opencloud_workload_start(const opencloud_workload_spec *s, opencloud_workload_process *p) {
  pid_t child; int fds[2]; char *av[OPENCLOUD_WORKLOAD_MAX_ARGS+2U]; char *env[]={"PATH=/usr/bin:/bin","LANG=C",NULL}; uint32_t i; opencloud_workload_result v;
  if(!p) return OPENCLOUD_WORKLOAD_ERROR_ARGUMENT; v=opencloud_workload_validate(s); if(v!=OPENCLOUD_WORKLOAD_OK)return v;
