@@ -378,6 +378,9 @@ static int handle_request(opencloud_workload_manager *manager,
         result = opencloud_workload_manager_stop(manager, request->workload_id,
                                                   monotonic_seconds());
         break;
+    case OPENCLOUD_WORKLOAD_RPC_DELETE:
+        result = opencloud_workload_manager_delete(manager, request->workload_id);
+        break;
     case OPENCLOUD_WORKLOAD_RPC_INSPECT:
     case OPENCLOUD_WORKLOAD_RPC_LOGS:
         record = opencloud_workload_manager_find(manager, request->workload_id);
@@ -474,7 +477,8 @@ int opencloud_workload_supervisor_run(
                     handle_request(manager, request, response) == 0) {
                     if (request->operation == OPENCLOUD_WORKLOAD_RPC_SUBMIT ||
                         request->operation == OPENCLOUD_WORKLOAD_RPC_START ||
-                        request->operation == OPENCLOUD_WORKLOAD_RPC_STOP) dirty = 1;
+                        request->operation == OPENCLOUD_WORKLOAD_RPC_STOP ||
+                        request->operation == OPENCLOUD_WORKLOAD_RPC_DELETE) dirty = 1;
                     (void)io_exact(client, response, sizeof(*response), 1);
                 }
                 free(request); free(response); close(client);
