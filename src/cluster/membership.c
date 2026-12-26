@@ -467,15 +467,22 @@ opencloud_cluster_result opencloud_cluster_snapshot_save(
     if (path == NULL || path[0] == '\0' || cluster == NULL ||
         cluster->peer_count > OPENCLOUD_CLUSTER_MAX_PEERS)
         return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
+#if !defined(_WIN32)
+    if (!posix_parent_directory_safe(path)) return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+#endif
     length = snprintf(temporary, sizeof(temporary), "%s.tmp", path);
     if (length <= 0 || (size_t)length >= sizeof(temporary))
         return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
+#if defined(_WIN32)
+    file = windows_create_private_file(temporary);
+#else
     file = fopen(temporary, "wx");
+#endif
     if (file == NULL) return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
 #if !defined(_WIN32)
     if (fchmod(fileno(file), 0600) != 0) failed = 1;
 #else
-    if (_chmod(temporary, _S_IREAD | _S_IWRITE) != 0) failed = 1;
+    /* Windows ACLs are applied atomically when the temporary file is created. */
 #endif
     for (i = 0U; !failed && i < cluster->peer_count; ++i) {
         const opencloud_cluster_peer *peer = &cluster->peers[i];
@@ -495,7 +502,7 @@ opencloud_cluster_result opencloud_cluster_snapshot_save(
         (void)remove(temporary);
         return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
     }
-if (!replace_file_atomically(temporary, path)) {
+    if (!replace_file_atomically(temporary, path)) {
         (void)remove(temporary);
         return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
     }
