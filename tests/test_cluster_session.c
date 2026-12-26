@@ -1,0 +1,64 @@
+#include "opencloud/cluster_session.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void)
+{
+    opencloud_cluster_session coordinator;
+    opencloud_cluster_session worker;
+    opencloud_cluster_session next_connection;
+    unsigned char envelope[128];
+    unsigned char output[32];
+    size_t envelope_length = 0U;
+    size_t output_length = 0U;
+    static const char payload[] = "heartbeat";
+
+    assert(opencloud_cluster_session_init(&coordinator) ==
+        OPENCLOUD_CLUSTER_SESSION_OK);
+    assert(opencloud_cluster_session_accept_challenge(&worker,
+        coordinator.challenge) == OPENCLOUD_CLUSTER_SESSION_OK);
+    assert(opencloud_cluster_session_encode(&worker, payload,
+        sizeof(payload), envelope, sizeof(envelope), &envelope_length) ==
+        OPENCLOUD_CLUSTER_SESSION_OK);
+    assert(opencloud_cluster_session_decode(&coordinator, envelope,
+        envelope_length, output, sizeof(output), &output_length) ==
+        OPENCLOUD_CLUSTER_SESSION_OK);
+    assert(output_length == sizeof(payload));
+    assert(memcmp(output, payload, sizeof(payload)) == 0);
+
+    /* Replaying the same envelope in one session is rejected. */
+    assert(opencloud_cluster_session_decode(&coordinator, envelope,
+        envelope_length, output, sizeof(output), &output_length) ==
+        OPENCLOUD_CLUSTER_SESSION_ERROR_SEQUENCE);
+
+    /* A reconnect receives a new challenge; old frames cannot cross sessions. */
+    assert(opencloud_cluster_session_init(&next_connection) ==
+        OPENCLOUD_CLUSTER_SESSION_OK);
+    assert(memcmp(coordinator.challenge, next_connection.challenge,
+        OPENCLOUD_CLUSTER_SESSION_CHALLENGE_SIZE) != 0);
+    assert(opencloud_cluster_session_decode(&next_connection, envelope,
+        envelope_length, output, sizeof(output), &output_length) ==
+        OPENCLOUD_CLUSTER_SESSION_ERROR_REPLAY);
+
+    /* Sequence numbers must be exact and payloads remain hidden on failure. */
+    assert(opencloud_cluster_session_accept_challenge(&worker,
+        next_connection.challenge) == OPENCLOUD_CLUSTER_SESSION_OK);
+    assert(opencloud_cluster_session_encode(&worker, payload,
+        sizeof(payload), envelope, sizeof(envelope), &envelope_length) ==
+        OPENCLOUD_CLUSTER_SESSION_OK);
+    envelope[OPENCLOUD_CLUSTER_SESSION_CHALLENGE_SIZE + 7U] = 1U;
+    assert(opencloud_cluster_session_decode(&next_connection, envelope,
+        envelope_length, output, sizeof(output), &output_length) ==
+        OPENCLOUD_CLUSTER_SESSION_ERROR_SEQUENCE);
+    assert(opencloud_cluster_session_decode(&next_connection, envelope,
+        OPENCLOUD_CLUSTER_SESSION_HEADER_SIZE - 1U, output, sizeof(output),
+        &output_length) == OPENCLOUD_CLUSTER_SESSION_ERROR_ARGUMENT);
+
+    assert(opencloud_cluster_session_encode(&worker, payload,
+        sizeof(payload), envelope, 1U, &envelope_length) ==
+        OPENCLOUD_CLUSTER_SESSION_ERROR_CAPACITY);
+    (void)puts("OpenCloud cluster session replay tests passed.");
+    return 0;
+}
