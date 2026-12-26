@@ -176,7 +176,8 @@ static void *oc_cluster_peer_main(void *argument)
 }
 
 static int oc_cluster_start_task(oc_cluster_server *server, opencloud_socket socket_handle,
-    opencloud_tls_channel *channel, const char *fingerprint, size_t peer_index)
+    opencloud_tls_channel *channel, const char *fingerprint, size_t peer_index,
+    const opencloud_cluster_session *session)
 {
     size_t i;
     oc_cluster_peer_task *task = NULL;
