@@ -341,6 +341,45 @@ opencloud_cluster_result opencloud_cluster_approve_peer(
         return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
     }
     peer->state = OPENCLOUD_CLUSTER_PEER_APPROVED;
+    peer->role = OPENCLOUD_CLUSTER_ROLE_WORKER;
+    return OPENCLOUD_CLUSTER_OK;
+}
+
+opencloud_cluster_result opencloud_cluster_set_peer_role(
+    opencloud_cluster *cluster, const char *node_id, opencloud_cluster_role role)
+{
+    size_t i;
+    if (cluster == NULL || node_id == NULL ||
+        (role != OPENCLOUD_CLUSTER_ROLE_WORKER &&
+         role != OPENCLOUD_CLUSTER_ROLE_OBSERVER &&
+         role != OPENCLOUD_CLUSTER_ROLE_OPERATOR))
+        return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
+    for (i = 0U; i < cluster->peer_count; ++i) {
+        if (strcmp(cluster->peers[i].node_id, node_id) == 0) {
+            cluster->peers[i].role = role;
+            return OPENCLOUD_CLUSTER_OK;
+        }
+    }
+    return OPENCLOUD_CLUSTER_ERROR_NOT_APPROVED;
+}
+
+opencloud_cluster_result opencloud_cluster_authorize_message(
+    const opencloud_cluster *cluster, const char *node_id, const char *fingerprint,
+    uint16_t message_type)
+{
+    const opencloud_cluster_peer *peer;
+    if (cluster == NULL || node_id == NULL || fingerprint == NULL)
+        return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
+    peer = opencloud_cluster_find(cluster, node_id);
+    if (peer == NULL) return OPENCLOUD_CLUSTER_ERROR_NOT_APPROVED;
+    if (strcmp(peer->fingerprint, fingerprint) != 0)
+        return OPENCLOUD_CLUSTER_ERROR_IDENTITY_MISMATCH;
+    if (peer->role != OPENCLOUD_CLUSTER_ROLE_WORKER ||
+        (message_type != OPENCLOUD_MESSAGE_CLUSTER_JOIN &&
+         message_type != OPENCLOUD_MESSAGE_CLUSTER_HEARTBEAT &&
+         message_type != OPENCLOUD_MESSAGE_CLUSTER_LEAVE &&
+         message_type != OPENCLOUD_MESSAGE_CLUSTER_INVENTORY))
+        return OPENCLOUD_CLUSTER_ERROR_UNAUTHORIZED;
     return OPENCLOUD_CLUSTER_OK;
 }
 
@@ -367,6 +406,9 @@ opencloud_cluster_result opencloud_cluster_apply(
     if (strcmp(peer->fingerprint, event->fingerprint) != 0 ||
         strcmp(event->fingerprint, authenticated_peer_fingerprint) != 0)
         return OPENCLOUD_CLUSTER_ERROR_IDENTITY_MISMATCH;
+    if (opencloud_cluster_authorize_message(cluster, event->node_id,
+            authenticated_peer_fingerprint, event->message_type) != OPENCLOUD_CLUSTER_OK)
+        return OPENCLOUD_CLUSTER_ERROR_UNAUTHORIZED;
     if (event->message_type == OPENCLOUD_MESSAGE_CLUSTER_JOIN) {
         peer->state = OPENCLOUD_CLUSTER_PEER_ONLINE;
         peer->last_seen_seconds = now_seconds;
