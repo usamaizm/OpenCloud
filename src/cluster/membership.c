@@ -404,6 +404,7 @@ opencloud_cluster_result opencloud_cluster_set_peer_role(
 {
     size_t i;
     if (cluster == NULL || node_id == NULL ||
+        memchr(node_id, '\0', OPENCLOUD_CLUSTER_NODE_ID_SIZE) == NULL ||
         (role != OPENCLOUD_CLUSTER_ROLE_WORKER &&
          role != OPENCLOUD_CLUSTER_ROLE_OBSERVER &&
          role != OPENCLOUD_CLUSTER_ROLE_OPERATOR))
