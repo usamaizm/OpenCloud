@@ -92,12 +92,22 @@ static int read_exact(HANDLE h, void *buffer, DWORD length)
 
 static int write_exact(HANDLE h, const void *buffer, DWORD length)
 {
-    const BYTE *p = (const BYTE *)buffer;
-    DWORD offset = 0U;
-    while (offset < length) {
-        DWORD n = 0U;
-        if (!WriteFile(h, p + offset, length - offset, &n, NULL) || n == 0U) return -1;
-        offset += n;
+    const BYTE *p=(const BYTE *)buffer;
+    DWORD offset=0U;
+    ULONGLONG started=GetTickCount64();
+    while(offset<length){
+        DWORD n=0U;
+        if(!WriteFile(h,p+offset,length-offset,&n,NULL)){
+            if(GetLastError()!=ERROR_NO_DATA||GetTickCount64()-started>5000U)return -1;
+            Sleep(5U);
+            continue;
+        }
+        if(n==0U){
+            if(GetTickCount64()-started>5000U)return -1;
+            Sleep(5U);
+            continue;
+        }
+        offset+=n;
     }
     return 0;
 }
