@@ -109,9 +109,10 @@ int main(void)
     opencloud_workload_spec_init(&request.spec);
     strcpy(request.spec.workload_id,"windows-stop");
     strcpy(request.spec.executable,ping);
-    request.spec.argument_count=2U;
+    request.spec.argument_count=3U;
     strcpy(request.spec.arguments[0],"-n");
     strcpy(request.spec.arguments[1],"30");
+    strcpy(request.spec.arguments[2],"127.0.0.1");
     assert(opencloud_workload_client_call(pipe_path,&request,response)==0);
     assert(response->result==OPENCLOUD_WORKLOAD_MANAGER_OK);
     request_init(&request,OPENCLOUD_WORKLOAD_RPC_START);
