@@ -28,6 +28,33 @@ int main(void)
     assert(output_length == sizeof(payload));
     assert(memcmp(output, payload, sizeof(payload)) == 0);
 
+    /*
+     * All legacy cluster application message types use the same envelope.
+     * Retain the final old-session frame to verify it cannot cross reconnect.
+     */
+    {
+        static const uint16_t message_types[] = {
+            OPENCLOUD_MESSAGE_CLUSTER_JOIN,
+            OPENCLOUD_MESSAGE_CLUSTER_HEARTBEAT,
+            OPENCLOUD_MESSAGE_CLUSTER_LEAVE,
+            OPENCLOUD_MESSAGE_CLUSTER_INVENTORY
+        };
+        unsigned int i;
+        unsigned char message_payload[2];
+        for (i = 0U; i < (unsigned int)(sizeof(message_types) / sizeof(message_types[0])); ++i) {
+            message_payload[0] = (unsigned char)(message_types[i] >> 8);
+            message_payload[1] = (unsigned char)message_types[i];
+            assert(opencloud_cluster_session_encode(&worker, message_payload,
+                sizeof(message_payload), envelope, sizeof(envelope), &envelope_length) ==
+                OPENCLOUD_CLUSTER_SESSION_OK);
+            assert(opencloud_cluster_session_decode(&coordinator, envelope,
+                envelope_length, output, sizeof(output), &output_length) ==
+                OPENCLOUD_CLUSTER_SESSION_OK);
+            assert(output_length == sizeof(message_payload));
+            assert(memcmp(output, message_payload, sizeof(message_payload)) == 0);
+        }
+    }
+
     /* The reverse direction has an independent sequence counter. */
     assert(opencloud_cluster_session_encode(&coordinator, "ack", 4U,
         envelope, sizeof(envelope), &envelope_length) ==
