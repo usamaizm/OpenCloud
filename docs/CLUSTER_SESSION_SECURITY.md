@@ -77,3 +77,16 @@ Still outstanding: a formal protocol version negotiation/catalogue; symmetric se
 4. Only then design and implement remote workload-control messages.
 
 Until those steps are implemented and validated, the existing cluster service should be treated as authenticated inventory and membership transport only—not a secure remote administration plane.
+
+
+## Trust registry role format
+
+The current version-2 trust registry is strict text with a header and one identity per line:
+
+```text
+OCLDTRUST2
+worker-a=AA:BB:...:FF|worker
+observer-a=11:22:...:99|observer
+```
+
+The fingerprints shown above are illustrative only. Supported role names are exactly `worker`, `observer`, and `operator`. Operators should edit the owner-protected trust file only while the coordinator is stopped, preserve the exact format, and restrict the file to the coordinator account. A legacy headerless `node-id=fingerprint` file loads with every identity assigned `worker`; the next trust save rewrites it in version 2. Unknown roles, duplicate node IDs, malformed records, and extra fields are rejected.
