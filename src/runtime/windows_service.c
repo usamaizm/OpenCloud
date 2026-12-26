@@ -37,8 +37,8 @@ static wchar_t *to_wide(const char *value)
 static int valid_service_name(const wchar_t *name)
 {
     const wchar_t *p;
-    if (name == NULL || *name == L'\\0') return 0;
-    for (p = name; *p != L'\\0'; ++p) {
+    if (name == NULL || *name == L'\0') return 0;
+    for (p = name; *p != L'\0'; ++p) {
         if (!((*p >= L'A' && *p <= L'Z') || (*p >= L'a' && *p <= L'z') ||
               (*p >= L'0' && *p <= L'9') || *p == L'_' || *p == L'-' || *p == L'.')) return 0;
     }
