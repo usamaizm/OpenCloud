@@ -9,6 +9,7 @@
 #include <aclapi.h>
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const char *option_value(int argc, char **argv, const char *name)
@@ -60,6 +61,7 @@ int main(int argc, char **argv)
     opencloud_workload_rpc_response *response;
     FILE *file;
     int n, host_result;
+    BOOL dacl_present = FALSE, dacl_defaulted = FALSE;
     if (argc > 1) {
         host_result = service_host(argc, argv);
         if (host_result >= 0) return host_result;
@@ -75,7 +77,8 @@ int main(int argc, char **argv)
     assert(ConvertStringSecurityDescriptorToSecurityDescriptorW(
         L"D:P(A;OICI;FA;;;LS)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)",
         SDDL_REVISION_1, &descriptor, NULL));
-    assert(GetSecurityDescriptorDacl(descriptor, (BOOL *)&n, &dacl, (BOOL *)&n));
+    assert(GetSecurityDescriptorDacl(descriptor, &dacl_present, &dacl, &dacl_defaulted));
+    assert(dacl_present && dacl != NULL);
     assert(SetNamedSecurityInfoW(wide_directory, SE_FILE_OBJECT,
         DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
         NULL, NULL, dacl, NULL) == ERROR_SUCCESS);
