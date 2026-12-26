@@ -30,9 +30,9 @@ Every agent-to-coordinator application frame carries the challenge and its next 
 
 The challenge must be included in every application frame, not merely the first JOIN. Otherwise an old HEARTBEAT, LEAVE, or INVENTORY frame could be replayed after a fresh connection. A challenge is bound to the TLS session that received it; a captured old envelope cannot be accepted under a new challenge. A new challenge is generated for every reconnect, including replacement of an existing peer session.
 
-Challenge generation failure is fatal to that connection. There is no predictable fallback, timestamp-only freshness, or reuse of a previous challenge. The challenge and sequence fields have fixed sizes and are checked before application payload decoding. Existing protocol version 1 cluster frames must not silently downgrade into the new session protocol; coordinator and agent compatibility must be explicit.
+Challenge generation failure is fatal to that connection. There is no predictable fallback, timestamp-only freshness, or reuse of a previous challenge. The challenge and sequence fields have fixed sizes and are checked before application payload decoding. Legacy unwrapped cluster frames are rejected; the coordinator does not silently downgrade to the old protocol.
 
-The server-to-agent direction must use the same envelope and independent sequence counter before any future remote commands are introduced. This keeps replay and ordering rules symmetric.
+The session API has independent counters for both directions and unit tests exercise them. The current coordinator does not yet send application messages to agents; any future server-to-agent messages must use the same envelope. This keeps replay and ordering rules symmetric.
 
 ## Authorization roles
 
