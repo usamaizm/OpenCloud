@@ -66,9 +66,10 @@ int main(int argc, char **argv)
         host_result = service_host(argc, argv);
         if (host_result >= 0) return host_result;
     }
-    assert(GetTempPathA((DWORD)sizeof(temp), temp) != 0U);
-    assert(GetTempFileNameA(temp, "ocl", 0U, directory) != 0U);
-    assert(DeleteFileA(directory));
+    assert(GetEnvironmentVariableA("ProgramData", temp, (DWORD)sizeof(temp)) != 0U);
+    n = snprintf(directory, sizeof(directory), "%s\\OpenCloudServiceTest-%lu",
+                 temp, (unsigned long)GetCurrentProcessId());
+    assert(n > 0 && (size_t)n < sizeof(directory));
     assert(CreateDirectoryA(directory, NULL));
     n = snprintf(state, sizeof(state), "%s\\workloads.state", directory);
     assert(n > 0 && (size_t)n < sizeof(state));
