@@ -1,4 +1,5 @@
 #include "opencloud/cluster_session.h"
+#include "opencloud/cluster.h"
 
 #include <assert.h>
 #include <stdio.h>
