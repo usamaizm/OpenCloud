@@ -36,7 +36,7 @@ A checkbox is complete only when code and tests support the claim. Platform supp
 - [x] Persistent operator-approved trust registry and running concurrent network dispatcher.
 - [x] Authenticated remote inventory reporting with persistent snapshots.
 - [x] Offline lease expiration and agent reconnect with bounded exponential backoff.
-- [ ] Implement per-connection cryptographic challenges and sequence-checked cluster session envelopes (design: `docs/CLUSTER_SESSION_SECURITY.md`).
+- [ ] Validate per-connection cryptographic challenges and sequence-checked cluster session envelopes across the full CI matrix; implementation is in `src/cluster/session.c` and `src/cluster/service.c`.
 - [ ] Add versioned local peer roles and centralized per-message authorization; default workers must not gain administrative permissions.
 - [ ] Privilege separation and audit events.
 
