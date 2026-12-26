@@ -57,6 +57,26 @@ sudo systemctl status opencloud-workload-supervisor.service
 
 The unit uses systemd-managed runtime and state directories, a restrictive umask, no Linux capabilities, and filesystem/kernel hardening. `KillMode=control-group` asks systemd to stop remaining workload descendants when the service is stopped or restarted. Workloads run as the same unprivileged account and inherit the unit's systemd restrictions; adapt the hardening profile deliberately if workloads require additional filesystem access or OS features. Do not run this unit as root. This is an example Linux deployment unit, not a native Windows Service integration.
 
+### Native Windows Service deployment
+
+A native Windows Service wrapper is available for the Windows supervisor. Install it from an elevated terminal. The service runs as the restricted built-in \`NT AUTHORITY\\LocalService\` account, not as LocalSystem. Create a dedicated state directory and grant LocalService, SYSTEM, and local Administrators full control before installation:
+
+\`\`\`powershell
+$stateDir = "$env:ProgramData\\OpenCloud"
+New-Item -ItemType Directory -Force $stateDir | Out-Null
+icacls $stateDir /inheritance:r
+icacls $stateDir /grant "NT AUTHORITY\\LOCAL SERVICE:(OI)(CI)F" "NT AUTHORITY\\SYSTEM:(OI)(CI)F" "BUILTIN\\Administrators:(OI)(CI)F"
+
+opencloud workload service install --socket "\\\\.\\pipe\\OpenCloudWorkloads" --state "$stateDir\\workloads.state"
+sc.exe start OpenCloudWorkloadSupervisor
+\`\`\`
+
+The service uses demand start and configures bounded restart delays after failures. The SCM STOP and SHUTDOWN controls request supervisor cancellation; the supervisor then stops active workloads and saves its state before reporting stopped. Workloads run with the LocalService token and inherit its permissions. The named pipe and state-file ACLs allow the service account, SYSTEM, and local Administrators; manage workloads from an elevated administrator session. Keep the state directory protected from untrusted writes.
+
+Remove the service with \`opencloud workload service uninstall\` from an elevated terminal. This removes the service registration but deliberately leaves the state file and directory in place. Back them up or remove them separately according to your retention policy.
+
+This is initial native SCM integration, not a Windows installer or a claim of production readiness. Validate service startup, recovery, filesystem access, and workload requirements on the target Windows image before deployment. The supervisor does not yet support per-workload identities or sandboxing.
+
 ## Durable metadata and recovery
 
 The supervisor atomically replaces a versioned snapshot after metadata changes and as captured output advances. Snapshot and lock files are created with owner-only permissions. Snapshot format version 2 is an explicit byte encoding, not a dump of C structures: the 24-byte header and fixed-size records use little-endian unsigned 32-bit and 64-bit integers, fixed-width byte arrays for identifiers, paths and argv entries, and a fixed 4 KiB output field. The record size is specified by the format and checked exactly; reserved header bits, unknown versions, invalid state values, malformed workload specifications, truncated files, and trailing bytes are rejected. This removes compiler padding, host endianness, and pointer-size dependencies from the persisted format. The previous version-1 native-layout snapshot is not migrated automatically; preserve or remove it deliberately before upgrading if it contains metadata you need. Monotonic timestamps are meaningful only within the boot/clock domain in which they were recorded.
