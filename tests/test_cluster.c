@@ -131,6 +131,9 @@ int main(void)
         assert(snapshot.peers[0].logical_cpu_count == 8U);
         assert(snapshot.peers[0].memory_bytes == 17179869184ULL);
         assert(strcmp(snapshot.peers[0].operating_system, "Linux") == 0);
+        /* Saving over an existing destination must replace it without a gap. */
+        assert(opencloud_cluster_snapshot_save("opencloud-cluster-snapshot.db", &cluster) ==
+            OPENCLOUD_CLUSTER_OK);
     }
     (void)remove("opencloud-cluster-snapshot.db");
     (void)remove("opencloud-trust-test.db.tmp");
@@ -146,6 +149,13 @@ int main(void)
         assert(loaded.peer_count == 1U);
         assert(strcmp(loaded.peers[0].node_id, "node-b") == 0);
         assert(strcmp(loaded.peers[0].fingerprint, cluster.peers[0].fingerprint) == 0);
+        assert(loaded.peers[0].role == OPENCLOUD_CLUSTER_ROLE_OBSERVER);
+        /* Replacing an existing trust file must preserve atomic replacement semantics. */
+        assert(opencloud_cluster_trust_save("opencloud-trust-test.db", &cluster) ==
+            OPENCLOUD_CLUSTER_OK);
+        opencloud_cluster_init(&loaded);
+        assert(opencloud_cluster_trust_load("opencloud-trust-test.db", &loaded) ==
+            OPENCLOUD_CLUSTER_OK);
         assert(loaded.peers[0].role == OPENCLOUD_CLUSTER_ROLE_OBSERVER);
         invalid = fopen("opencloud-trust-test.db", "w");
         assert(invalid != NULL);
