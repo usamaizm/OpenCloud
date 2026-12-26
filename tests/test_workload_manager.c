@@ -26,6 +26,7 @@ int main(void)
     assert(opencloud_workload_manager_start(&manager, "missing", 12U) == OPENCLOUD_WORKLOAD_MANAGER_ERROR_NOT_FOUND);
     assert(opencloud_workload_manager_start(&manager, "managed-true", 12U) == OPENCLOUD_WORKLOAD_MANAGER_OK);
     assert(opencloud_workload_manager_start(&manager, "managed-true", 13U) == OPENCLOUD_WORKLOAD_MANAGER_ERROR_STATE);
+    assert(opencloud_workload_manager_delete(&manager, "managed-true") == OPENCLOUD_WORKLOAD_MANAGER_ERROR_STATE);
     for (attempts = 0U; attempts < 100U; ++attempts) {
         assert(opencloud_workload_manager_refresh(&manager, "managed-true", 14U + attempts) == OPENCLOUD_WORKLOAD_MANAGER_OK);
         record = opencloud_workload_manager_find(&manager, "managed-true");
@@ -34,6 +35,8 @@ int main(void)
     }
     assert(record != NULL && record->state == OPENCLOUD_WORKLOAD_STATE_EXITED);
     assert(record->exit_code == 0 && record->finished_at >= record->started_at);
+    assert(opencloud_workload_manager_delete(&manager, "managed-true") == OPENCLOUD_WORKLOAD_MANAGER_OK);
+    assert(opencloud_workload_manager_find(&manager, "managed-true") == NULL);
 
     opencloud_workload_spec_init(&spec);
     (void)snprintf(spec.workload_id, sizeof(spec.workload_id), "managed-sleep");
@@ -46,6 +49,9 @@ int main(void)
     record = opencloud_workload_manager_find(&manager, "managed-sleep");
     assert(record != NULL && record->state == OPENCLOUD_WORKLOAD_STATE_STOPPED);
     assert(record->finished_at == 202U);
+    assert(opencloud_workload_manager_delete(&manager, "managed-sleep") == OPENCLOUD_WORKLOAD_MANAGER_OK);
+    assert(opencloud_workload_manager_find(&manager, "managed-sleep") == NULL);
+    assert(opencloud_workload_manager_delete(&manager, "managed-sleep") == OPENCLOUD_WORKLOAD_MANAGER_ERROR_NOT_FOUND);
     assert(opencloud_workload_manager_stop(&manager, "managed-sleep", 203U) == OPENCLOUD_WORKLOAD_MANAGER_ERROR_STATE);
 
     opencloud_workload_spec_init(&spec);
