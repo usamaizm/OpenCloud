@@ -1,6 +1,6 @@
 # Cluster Session Security Design
 
-**Status:** Design contract; not implemented. Remote workload-control messages remain disabled.
+**Status:** The challenge-bound session envelope and coordinator/agent handshake are implemented in the current development branch and are under cross-platform CI validation. Authorization roles are still design-only. Remote workload-control messages remain disabled.
 
 ## Security goals
 
@@ -16,7 +16,7 @@ It does not protect a compromised node or private key, prevent an authorized wor
 
 ## Session envelope (planned protocol revision)
 
-The current cluster message payloads are version-1 fixed-width records and have no freshness field. A future cluster protocol revision will wrap every application payload in a fixed session envelope:
+The legacy cluster message payloads were version-1 fixed-width records with no freshness field. The current implementation now wraps every coordinator/agent application payload in a per-TLS-connection session envelope:
 
 | Field | Size | Purpose |
 |---|---:|---|
@@ -24,7 +24,7 @@ The current cluster message payloads are version-1 fixed-width records and have 
 | Sequence number | 8 bytes | Unsigned monotonically increasing per-direction message counter, network byte order |
 | Application payload | bounded | Existing JOIN, HEARTBEAT, LEAVE, or INVENTORY payload |
 
-The coordinator generates the challenge with OpenSSL RAND_bytes() only after mutual TLS authentication succeeds. It sends a dedicated challenge control frame before accepting any cluster application frame. The agent must receive and validate that exact challenge before sending application data.
+The coordinator generates the challenge with OpenSSL RAND_bytes() only after mutual TLS authentication succeeds. It sends a dedicated challenge control frame before accepting any cluster application frame. The agent receives and adopts that exact challenge before sending application data. The current implementation exposes this primitive in `include/opencloud/cluster_session.h` and `src/cluster/session.c`, and applies it to the concurrent and single-peer coordinator paths plus the reconnecting agent.
 
 Every agent-to-coordinator application frame carries the challenge and its next sequence number. The coordinator verifies the challenge in constant time and requires the sequence to be exactly the next expected value for that session. It rejects duplicate, skipped, or out-of-order frames and closes the session on failure. Sequence state is per connection and starts from a specified initial value; it is never trusted from the peer and need not be persisted across restarts.
 
@@ -51,6 +51,12 @@ Remote workload control requires a separate authorization review and explicit pe
 The current cluster service is an early protocol implementation with no negotiation. The security revision must define a new cluster envelope version and reject legacy cluster frames unless an operator explicitly enables a temporary compatibility mode. Compatibility mode must be visibly unsafe for replay-sensitive deployments and must never be enabled silently.
 
 The trust registry migration must preserve existing approved certificate fingerprints while assigning the least-privileged worker role. Migration must be atomic and must reject malformed or ambiguous records. A failed migration must not partially replace the existing trust file.
+
+## Implementation and remaining work
+
+Implemented in the current branch: 32-byte cryptographic challenge generation, challenge exchange over the authenticated TLS channel, a 40-byte challenge-plus-sequence envelope, constant-time challenge comparison, strict per-connection receive sequencing, and wrapping of JOIN, HEARTBEAT, LEAVE, and INVENTORY on both coordinator receive paths. A focused unit test covers duplicate sequence rejection and replay across a new challenge. The existing cluster service integration test exercises the real TLS coordinator/agent exchange. These changes are not considered validated until the full CI matrix passes.
+
+Still outstanding: role registry and authorization enforcement; a formal protocol version negotiation/catalogue; symmetric server-to-agent sequence use when server-originated application messages are introduced; and comprehensive fault-injection tests for challenge generation failure and malformed envelopes.
 
 ## Required tests before marking complete
 
