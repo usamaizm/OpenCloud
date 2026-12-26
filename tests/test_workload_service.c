@@ -118,6 +118,17 @@ int main(void)
 
     request_init(&request, OPENCLOUD_WORKLOAD_RPC_SUBMIT);
     opencloud_workload_spec_init(&request.spec);
+    (void)snprintf(request.spec.workload_id, sizeof(request.spec.workload_id), "delete-task");
+    (void)snprintf(request.spec.executable, sizeof(request.spec.executable), "/usr/bin/true");
+    assert(opencloud_workload_client_call(socket_path, &request, response) == 0);
+    assert(response->result == OPENCLOUD_WORKLOAD_MANAGER_OK);
+    request_init(&request, OPENCLOUD_WORKLOAD_RPC_DELETE);
+    (void)snprintf(request.workload_id, sizeof(request.workload_id), "delete-task");
+    assert(opencloud_workload_client_call(socket_path, &request, response) == 0);
+    assert(response->result == OPENCLOUD_WORKLOAD_MANAGER_OK);
+
+    request_init(&request, OPENCLOUD_WORKLOAD_RPC_SUBMIT);
+    opencloud_workload_spec_init(&request.spec);
     (void)snprintf(request.spec.workload_id, sizeof(request.spec.workload_id), "shutdown-task");
     (void)snprintf(request.spec.executable, sizeof(request.spec.executable), "/usr/bin/sleep");
     request.spec.argument_count = 1U;
