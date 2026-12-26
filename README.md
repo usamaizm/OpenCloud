@@ -4,7 +4,7 @@
 
 OpenCloud aims to make cloud infrastructure as approachable as running a local application: deploy it on one machine, then connect more machines and execution environments into a coordinated platform.
 
-> **Project status:** Early implementation. The repository contains a C17 local node core, authenticated multi-peer coordinator/agent networking, inventory persistence, and an initial versioned workload specification, POSIX local process backend, and bounded in-memory workload lifecycle manager. A native Windows workload process backend is implemented with Job Object controls, but its CI validation is pending. The Windows supervisor IPC, remote workload control, scheduling, strong workload isolation, hypervisor integration, and bare-metal boot support are not implemented. OpenCloud is not production-ready.
+> **Project status:** Early implementation. The repository contains a C17 local node core, authenticated multi-peer coordinator/agent networking, inventory persistence, and an initial versioned workload specification, POSIX and native Windows local process backends, and a bounded in-memory workload lifecycle manager. A native Windows workload process backend is implemented with Job Object controls, but its CI validation is pending. The Windows supervisor IPC, remote workload control, scheduling, strong workload isolation, hypervisor integration, and bare-metal boot support are not implemented. OpenCloud is not production-ready.
 
 ## Vision
 
