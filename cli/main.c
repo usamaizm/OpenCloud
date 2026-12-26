@@ -173,6 +173,7 @@ static void print_usage(const char *program)
     (void)printf("  %s identity fingerprint --dir DIR\n", program);
     (void)printf("  %s cluster approve --trust FILE --id ID --fingerprint SHA256\n", program);
     (void)printf("  %s cluster list --trust FILE\n", program);
+    (void)printf("  %s cluster role --trust FILE --id ID --role worker|observer|operator\n", program);
     (void)printf("  %s cluster serve --trust FILE --trust-bundle PEM --inventory FILE --identity-dir DIR --port PORT [--bind HOST] [--timeout SEC]\n", program);
     (void)printf("  %s cluster join --identity-dir DIR --id ID --host HOST --port PORT --coordinator-cert FILE --coordinator-fingerprint SHA256 [--interval SEC]\n", program);
     (void)printf("  %s workload supervisor --socket PATH --state FILE\n", program);
@@ -246,18 +247,18 @@ static int cluster_role_command(const char *trust_path, const char *node_id,
     else if (strcmp(role_text, "observer") == 0) role = OPENCLOUD_CLUSTER_ROLE_OBSERVER;
     else if (strcmp(role_text, "operator") == 0) role = OPENCLOUD_CLUSTER_ROLE_OPERATOR;
     else {
-        (void)fprintf(stderr, "Unknown role; use worker, observer, or operator.\\n");
+        (void)fprintf(stderr, "Unknown role; use worker, observer, or operator.\n");
         return 2;
     }
     if (opencloud_cluster_set_peer_role(&cluster, node_id, role) != OPENCLOUD_CLUSTER_OK) {
-        (void)fprintf(stderr, "Unable to update role for approved peer.\\n");
+        (void)fprintf(stderr, "Unable to update role for approved peer.\n");
         return 1;
     }
     if (opencloud_cluster_trust_save(trust_path, &cluster) != OPENCLOUD_CLUSTER_OK) {
-        (void)fprintf(stderr, "Unable to save trust registry.\\n");
+        (void)fprintf(stderr, "Unable to save trust registry.\n");
         return 1;
     }
-    (void)printf("Set peer '%s' role to %s.\\n", node_id, cluster_role_label(role));
+    (void)printf("Set peer '%s' role to %s.\n", node_id, cluster_role_label(role));
     return 0;
 }
 
