@@ -349,7 +349,7 @@ int opencloud_workload_supervisor_run(
     const char *socket_path, const char *state_path,
     opencloud_workload_service_continue_fn should_continue, void *context)
 {
-    opencloud_workload_manager manager;
+    opencloud_workload_manager *manager = NULL;
     struct sockaddr_un address;
     int listener;
     int lock_fd = -1;
@@ -362,6 +362,8 @@ int opencloud_workload_supervisor_run(
         strlen(state_path) + 5U >= sizeof(lock_path) ||
         validate_parent_directory(state_path) != 0 ||
         validate_parent_directory(socket_path) != 0) return 2;
+    manager = (opencloud_workload_manager *)calloc(1U, sizeof(*manager));
+    if (manager == NULL) return 1;
     lock_fd = open(lock_path, O_RDWR | O_CREAT
 #ifdef O_NOFOLLOW
                    | O_NOFOLLOW
@@ -373,6 +375,7 @@ int opencloud_workload_supervisor_run(
     if (lock_fd < 0 || set_cloexec(lock_fd) != 0 ||
         fcntl(lock_fd, F_SETLK, &state_lock) != 0) {
         if (lock_fd >= 0) close(lock_fd);
+        free(manager);
         return 1;
     }
     {
@@ -381,15 +384,16 @@ int opencloud_workload_supervisor_run(
             lock_stat.st_uid != geteuid() ||
             (lock_stat.st_mode & (S_IRWXG | S_IRWXO)) != 0) {
             close(lock_fd);
+            free(manager);
             return 1;
         }
     }
-    opencloud_workload_manager_init(&manager);
-    if (load_state(state_path, &manager) != 0) { close(lock_fd); return 1; }
-    if (save_state(state_path, &manager) != 0) { close(lock_fd); return 1; }
+    opencloud_workload_manager_init(manager);
+    if (load_state(state_path, manager) != 0) { close(lock_fd); free(manager); return 1; }
+    if (save_state(state_path, manager) != 0) { close(lock_fd); free(manager); return 1; }
     (void)signal(SIGPIPE, SIG_IGN);
     listener = make_listener(socket_path);
-    if (listener < 0) { close(lock_fd); return 1; }
+    if (listener < 0) { close(lock_fd); free(manager); return 1; }
     while (should_continue(context)) {
         struct pollfd pfd;
         int ready;
@@ -409,7 +413,7 @@ int opencloud_workload_supervisor_run(
                 (void)setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
                 if (request != NULL && response != NULL &&
                     io_exact(client, request, sizeof(*request), 0) == 0 &&
-                    handle_request(&manager, request, response) == 0) {
+                    handle_request(manager, request, response) == 0) {
                     if (request->operation == OPENCLOUD_WORKLOAD_RPC_SUBMIT ||
                         request->operation == OPENCLOUD_WORKLOAD_RPC_START ||
                         request->operation == OPENCLOUD_WORKLOAD_RPC_STOP) dirty = 1;
@@ -418,12 +422,12 @@ int opencloud_workload_supervisor_run(
                 free(request); free(response); close(client);
             }
         }
-        for (i = 0U; i < manager.count; ++i) {
-            opencloud_workload_record *r = &manager.records[i];
+        for (i = 0U; i < manager->count; ++i) {
+            opencloud_workload_record *r = &manager->records[i];
             if (r->state == OPENCLOUD_WORKLOAD_STATE_RUNNING) {
                 size_t before = r->output_size;
                 int was_truncated = r->output_truncated;
-                if (opencloud_workload_manager_refresh(&manager, r->spec.workload_id,
+                if (opencloud_workload_manager_refresh(manager, r->spec.workload_id,
                                                        monotonic_seconds()) == OPENCLOUD_WORKLOAD_MANAGER_OK) {
                     if (before != r->output_size || was_truncated != r->output_truncated ||
                         r->state != OPENCLOUD_WORKLOAD_STATE_RUNNING) dirty = 1;
@@ -431,27 +435,28 @@ int opencloud_workload_supervisor_run(
             }
         }
         if (dirty) {
-            if (save_state(state_path, &manager) != 0) {
-                close(listener); (void)unlink(socket_path); close(lock_fd); return 1;
+            if (save_state(state_path, manager) != 0) {
+                close(listener); (void)unlink(socket_path); close(lock_fd); free(manager); return 1;
             }
             dirty = 0;
         }
     }
     {
         size_t i;
-        for (i = 0U; i < manager.count; ++i) {
-            opencloud_workload_record *record = &manager.records[i];
+        for (i = 0U; i < manager->count; ++i) {
+            opencloud_workload_record *record = &manager->records[i];
             if (record->state == OPENCLOUD_WORKLOAD_STATE_RUNNING) {
                 (void)opencloud_workload_manager_stop(
-                    &manager, record->spec.workload_id, monotonic_seconds());
+                    manager, record->spec.workload_id, monotonic_seconds());
             }
         }
     }
     close(listener);
     (void)unlink(socket_path);
     {
-        int result = save_state(state_path, &manager) == 0 ? 0 : 1;
+        int result = save_state(state_path, manager) == 0 ? 0 : 1;
         close(lock_fd);
+        free(manager);
         return result;
     }
 }
