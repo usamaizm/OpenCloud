@@ -39,8 +39,8 @@ The session API has independent counters for both directions and unit tests exer
 Authentication resolves the TLS certificate fingerprint to exactly one approved node ID. Authorization checks a locally configured role and a per-message permission table. The trust registry now uses the OCLDTRUST2 header and stores role names with each approved identity. Legacy headerless trust files migrate to the least-privileged worker role when loaded; the next save writes OCLDTRUST2. The initial roles are deliberately narrow:
 
 - worker: may JOIN, HEARTBEAT, LEAVE, and submit its own INVENTORY only.
-- observer: may receive explicitly public/read-only cluster information; cannot change membership or inventory.
-- operator: reserved for separately authenticated operator tooling; not implicitly granted to a worker certificate.
+- observer: cannot change membership or inventory; no read-only network message types are implemented yet.
+- operator: reserved for separately authenticated operator tooling; currently has no network message permissions.
 
 Unknown roles and unknown message types fail closed. The core membership and inventory apply functions enforce the worker role, so callers cannot bypass authorization by skipping the service dispatcher. A worker may not claim another node ID, change its own role, approve peers, mutate trust, or invoke workload lifecycle operations. Role assignment is local coordinator policy, not a role asserted in a network payload. The trust/authorization file format is versioned, strict, owner-protected, and rejects duplicate identities or unknown role names.
 
