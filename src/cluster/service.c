@@ -403,12 +403,25 @@ int opencloud_cluster_serve_peer(
         if (opencloud_tls_channel_accept(&channel, (intptr_t)accepted,
                 identity_directory, peer_certificate, peer_fingerprint) ==
                 OPENCLOUD_TRANSPORT_OK) {
+            opencloud_cluster_session session;
+            if (opencloud_cluster_session_server_handshake(&channel, &session) !=
+                    OPENCLOUD_CLUSTER_SESSION_OK) {
+                opencloud_tls_channel_close(&channel);
+                opencloud_tcp_close(accepted);
+                continue;
+            }
             while (should_continue(context) != 0) {
+                unsigned char wire_payload[OPENCLOUD_CLUSTER_INVENTORY_PAYLOAD_SIZE + OPENCLOUD_CLUSTER_SESSION_HEADER_SIZE];
                 unsigned char payload[OPENCLOUD_CLUSTER_INVENTORY_PAYLOAD_SIZE];
+                size_t payload_length = 0U;
                 opencloud_message message;
-                if (opencloud_protocol_receive(&channel, &message, payload,
-                        sizeof(payload)) != OPENCLOUD_TRANSPORT_OK)
+                if (opencloud_protocol_receive(&channel, &message, wire_payload,
+                        sizeof(wire_payload)) != OPENCLOUD_TRANSPORT_OK ||
+                    opencloud_cluster_session_decode(&session, wire_payload,
+                        message.payload_length, payload, sizeof(payload),
+                        &payload_length) != OPENCLOUD_CLUSTER_SESSION_OK)
                     break;
+                message.payload_length = (uint32_t)payload_length;
                 opencloud_cluster_expire(&registry, monotonic_seconds(),
                                          heartbeat_timeout_seconds);
                 if (message.type == OPENCLOUD_MESSAGE_CLUSTER_INVENTORY) {
