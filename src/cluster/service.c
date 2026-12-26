@@ -287,6 +287,9 @@ int opencloud_cluster_serve(
             return 1;
         }
     }
+    /* No peer is live across a coordinator process restart. Keep inventory as
+     * last-known data but require a fresh authenticated JOIN from every worker. */
+    opencloud_cluster_recover(&server.registry);
     oc_mutex_init(&server.mutex);
     server.heartbeat_timeout_seconds = heartbeat_timeout_seconds;
     server.snapshot_path = inventory_snapshot_path;
