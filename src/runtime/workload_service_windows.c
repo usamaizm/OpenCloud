@@ -1,14 +1,348 @@
+#define _WIN32_WINNT 0x0601
+#define WIN32_LEAN_AND_MEAN
 #include "opencloud/workload_service.h"
 
-int opencloud_workload_supervisor_run(const char *socket_path, const char *state_path,
-    opencloud_workload_service_continue_fn should_continue, void *context)
+#include <windows.h>
+#include <sddl.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define STATE_VERSION 2U
+#define STATE_MAGIC "OCLDWS2"
+#define RPC_MAGIC "OCLDWR1"
+#define STATE_HEADER_SIZE 24U
+#define STATE_SPEC_SIZE (4U + OPENCLOUD_WORKLOAD_ID_SIZE + OPENCLOUD_WORKLOAD_PATH_SIZE + OPENCLOUD_WORKLOAD_PATH_SIZE + 4U + (OPENCLOUD_WORKLOAD_MAX_ARGS * OPENCLOUD_WORKLOAD_ARG_SIZE) + 4U + 8U)
+#define STATE_RECORD_SIZE (STATE_SPEC_SIZE + 4U + 4U + 8U + 8U + 8U + 4U + 4U + OPENCLOUD_WORKLOAD_OUTPUT_CAPACITY)
+
+static wchar_t *wide(const char *value)
 {
-    (void)socket_path; (void)state_path; (void)should_continue; (void)context;
-    return 2;
+    int n;
+    wchar_t *result;
+    if (value == NULL) return NULL;
+    n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value, -1, NULL, 0);
+    if (n <= 0) return NULL;
+    result = (wchar_t *)calloc((size_t)n, sizeof(wchar_t));
+    if (result == NULL) return NULL;
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value, -1, result, n) != n) {
+        free(result);
+        return NULL;
+    }
+    return result;
 }
-int opencloud_workload_client_call(const char *socket_path,
-    const opencloud_workload_rpc_request *request, opencloud_workload_rpc_response *response)
+
+static int is_local_pipe(const wchar_t *name)
 {
-    (void)socket_path; (void)request; (void)response;
-    return -1;
+    return name != NULL &&
+        wcsncmp(name, L"\\\\.\\pipe\\", 9U) == 0 &&
+        name[9] != L'\0';
+}
+
+static int security_attributes(SECURITY_ATTRIBUTES *sa, PSECURITY_DESCRIPTOR *descriptor)
+{
+    /* Owner rights and SYSTEM only; remote named-pipe clients are also rejected. */
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            L"D:P(A;;GA;;;SY)(A;;GA;;;OW)", SDDL_REVISION_1,
+            descriptor, NULL)) return -1;
+    sa->nLength = sizeof(*sa);
+    sa->lpSecurityDescriptor = *descriptor;
+    sa->bInheritHandle = FALSE;
+    return 0;
+}
+
+static int read_exact(HANDLE h, void *buffer, DWORD length)
+{
+    BYTE *p = (BYTE *)buffer;
+    DWORD offset = 0U;
+    while (offset < length) {
+        DWORD n = 0U;
+        if (!ReadFile(h, p + offset, length - offset, &n, NULL) || n == 0U) return -1;
+        offset += n;
+    }
+    return 0;
+}
+
+static int write_exact(HANDLE h, const void *buffer, DWORD length)
+{
+    const BYTE *p = (const BYTE *)buffer;
+    DWORD offset = 0U;
+    while (offset < length) {
+        DWORD n = 0U;
+        if (!WriteFile(h, p + offset, length - offset, &n, NULL) || n == 0U) return -1;
+        offset += n;
+    }
+    return 0;
+}
+
+static void put32(BYTE *p, uint32_t v)
+{
+    p[0]=(BYTE)v; p[1]=(BYTE)(v>>8U); p[2]=(BYTE)(v>>16U); p[3]=(BYTE)(v>>24U);
+}
+static uint32_t get32(const BYTE *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1]<<8U) |
+           ((uint32_t)p[2]<<16U) | ((uint32_t)p[3]<<24U);
+}
+static void put64(BYTE *p, uint64_t v)
+{
+    unsigned int i; for(i=0U;i<8U;++i)p[i]=(BYTE)(v>>(i*8U));
+}
+static uint64_t get64(const BYTE *p)
+{
+    uint64_t v=0U; unsigned int i; for(i=0U;i<8U;++i)v|=(uint64_t)p[i]<<(i*8U); return v;
+}
+static uint64_t now_seconds(void) { return GetTickCount64()/1000U; }
+
+static void encode_spec(BYTE *p, const opencloud_workload_spec *s)
+{
+    size_t o=0U;
+    put32(p+o,s->version);o+=4U;
+    memcpy(p+o,s->workload_id,sizeof(s->workload_id));o+=sizeof(s->workload_id);
+    memcpy(p+o,s->executable,sizeof(s->executable));o+=sizeof(s->executable);
+    memcpy(p+o,s->working_directory,sizeof(s->working_directory));o+=sizeof(s->working_directory);
+    put32(p+o,s->argument_count);o+=4U;
+    memcpy(p+o,s->arguments,sizeof(s->arguments));o+=sizeof(s->arguments);
+    put32(p+o,s->cpu_time_limit_seconds);o+=4U;
+    put64(p+o,s->memory_limit_bytes);
+}
+static void decode_spec(const BYTE *p, opencloud_workload_spec *s)
+{
+    size_t o=0U; memset(s,0,sizeof(*s));
+    s->version=get32(p+o);o+=4U;
+    memcpy(s->workload_id,p+o,sizeof(s->workload_id));o+=sizeof(s->workload_id);
+    memcpy(s->executable,p+o,sizeof(s->executable));o+=sizeof(s->executable);
+    memcpy(s->working_directory,p+o,sizeof(s->working_directory));o+=sizeof(s->working_directory);
+    s->argument_count=get32(p+o);o+=4U;
+    memcpy(s->arguments,p+o,sizeof(s->arguments));o+=sizeof(s->arguments);
+    s->cpu_time_limit_seconds=get32(p+o);o+=4U;
+    s->memory_limit_bytes=get64(p+o);
+}
+
+static int save_state(const wchar_t *path, const opencloud_workload_manager *m,
+                      SECURITY_ATTRIBUTES *sa)
+{
+    BYTE *data;
+    size_t total=STATE_HEADER_SIZE+(size_t)m->count*STATE_RECORD_SIZE;
+    size_t i;
+    wchar_t *temporary;
+    HANDLE file;
+    DWORD written;
+    int ok=0;
+    temporary=(wchar_t *)calloc(wcslen(path)+5U,sizeof(wchar_t));
+    data=(BYTE *)calloc(total==0U?1U:total,1U);
+    if(!temporary||!data){free(temporary);free(data);return -1;}
+    swprintf(temporary,wcslen(path)+5U,L"%ls.tmp",path);
+    memcpy(data,STATE_MAGIC,8U);
+    put32(data+8U,STATE_VERSION);put32(data+12U,(uint32_t)m->count);
+    put32(data+16U,STATE_RECORD_SIZE);put32(data+20U,0U);
+    for(i=0U;i<m->count;++i){
+        const opencloud_workload_record *r=&m->records[i];
+        BYTE *p=data+STATE_HEADER_SIZE+i*STATE_RECORD_SIZE;
+        size_t o=STATE_SPEC_SIZE;
+        if(r->output_size>OPENCLOUD_WORKLOAD_OUTPUT_CAPACITY)goto done;
+        encode_spec(p,&r->spec);
+        put32(p+o,(uint32_t)r->state);o+=4U;
+        put32(p+o,(uint32_t)(int32_t)r->exit_code);o+=4U;
+        put64(p+o,r->submitted_at);o+=8U;put64(p+o,r->started_at);o+=8U;
+        put64(p+o,r->finished_at);o+=8U;put32(p+o,(uint32_t)r->output_size);o+=4U;
+        put32(p+o,(uint32_t)(r->output_truncated!=0));o+=4U;
+        memcpy(p+o,r->output,r->output_size);
+    }
+    file=CreateFileW(temporary,GENERIC_WRITE,0,sa,CREATE_ALWAYS,
+                     FILE_ATTRIBUTE_NORMAL|FILE_FLAG_WRITE_THROUGH,NULL);
+    if(file==INVALID_HANDLE_VALUE)goto done;
+    ok=WriteFile(file,data,(DWORD)total,&written,NULL)&&written==(DWORD)total&&FlushFileBuffers(file);
+    if(!CloseHandle(file))ok=0;
+    if(ok)ok=MoveFileExW(temporary,path,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH);
+done:
+    if(!ok)DeleteFileW(temporary);
+    free(temporary);free(data);return ok?0:-1;
+}
+
+static int load_state(const wchar_t *path, opencloud_workload_manager *m)
+{
+    HANDLE file;
+    DWORD size,got;
+    BYTE *data;
+    size_t i;
+    file=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,
+                     FILE_ATTRIBUTE_NORMAL|FILE_FLAG_OPEN_REPARSE_POINT,NULL);
+    if(file==INVALID_HANDLE_VALUE)return GetLastError()==ERROR_FILE_NOT_FOUND?0:-1;
+    size=GetFileSize(file,NULL);
+    if(size==INVALID_FILE_SIZE||size<STATE_HEADER_SIZE){CloseHandle(file);return -1;}
+    data=(BYTE *)malloc(size);
+    if(!data){CloseHandle(file);return -1;}
+    if(!ReadFile(file,data,size,&got,NULL)||got!=size){free(data);CloseHandle(file);return -1;}
+    CloseHandle(file);
+    if(memcmp(data,STATE_MAGIC,8U)!=0||get32(data+8U)!=STATE_VERSION||
+       get32(data+16U)!=STATE_RECORD_SIZE||get32(data+20U)!=0U){
+        free(data);return -1;
+    }
+    {
+        uint32_t count=get32(data+12U);
+        if(count>OPENCLOUD_WORKLOAD_MANAGER_CAPACITY||
+           size!=STATE_HEADER_SIZE+(size_t)count*STATE_RECORD_SIZE){free(data);return -1;}
+        opencloud_workload_manager_init(m);
+        for(i=0U;i<count;++i){
+            const BYTE *p=data+STATE_HEADER_SIZE+i*STATE_RECORD_SIZE;
+            opencloud_workload_record *r=&m->records[i];
+            size_t o=STATE_SPEC_SIZE,previous;
+            uint32_t state,truncated;
+            decode_spec(p,&r->spec);
+            state=get32(p+o);o+=4U;r->exit_code=(int32_t)get32(p+o);o+=4U;
+            r->submitted_at=get64(p+o);o+=8U;r->started_at=get64(p+o);o+=8U;
+            r->finished_at=get64(p+o);o+=8U;r->output_size=get32(p+o);o+=4U;
+            truncated=get32(p+o);o+=4U;
+            if(state<OPENCLOUD_WORKLOAD_STATE_ACCEPTED||state>OPENCLOUD_WORKLOAD_STATE_STOPPED||
+               r->output_size>OPENCLOUD_WORKLOAD_OUTPUT_CAPACITY||truncated>1U||
+               opencloud_workload_validate(&r->spec)!=OPENCLOUD_WORKLOAD_OK){free(data);return -1;}
+            for(previous=0U;previous<i;++previous)
+                if(strcmp(m->records[previous].spec.workload_id,r->spec.workload_id)==0){free(data);return -1;}
+            r->state=(opencloud_workload_state)state;r->output_truncated=(int)truncated;
+            memcpy(r->output,p+o,r->output_size);
+            if(r->state==OPENCLOUD_WORKLOAD_STATE_RUNNING){
+                r->state=OPENCLOUD_WORKLOAD_STATE_FAILED;r->exit_code=-1;r->finished_at=0U;
+            }
+        }
+        m->count=count;
+    }
+    free(data);return 0;
+}
+
+static void safe_response_record(opencloud_workload_rpc_response *response,
+                                 const opencloud_workload_record *record)
+{
+    response->records[0]=*record;
+    response->records[0].process.native_id=0;
+    response->records[0].process.active=0;
+    response->records[0].process.output_handle=-1;
+    response->records[0].process.process_handle=-1;
+    response->records[0].process.job_handle=-1;
+    response->record_count=1U;
+}
+static int handle_request(opencloud_workload_manager *m,
+                          const opencloud_workload_rpc_request *q,
+                          opencloud_workload_rpc_response *r)
+{
+    opencloud_workload_manager_result result=OPENCLOUD_WORKLOAD_MANAGER_OK;
+    const opencloud_workload_record *record;
+    size_t i;
+    memset(r,0,sizeof(*r));memcpy(r->magic,RPC_MAGIC,8U);r->version=OPENCLOUD_WORKLOAD_RPC_VERSION;
+    if(memcmp(q->magic,RPC_MAGIC,8U)!=0||q->version!=OPENCLOUD_WORKLOAD_RPC_VERSION)return -1;
+    if(q->operation!=OPENCLOUD_WORKLOAD_RPC_SUBMIT&&q->operation!=OPENCLOUD_WORKLOAD_RPC_LIST&&
+       (memchr(q->workload_id,'\0',sizeof(q->workload_id))==NULL||q->workload_id[0]=='\0')){
+        r->result=OPENCLOUD_WORKLOAD_MANAGER_ERROR_ARGUMENT;return 0;
+    }
+    switch((opencloud_workload_rpc_operation)q->operation){
+    case OPENCLOUD_WORKLOAD_RPC_SUBMIT:
+        result=opencloud_workload_manager_submit(m,&q->spec,now_seconds());break;
+    case OPENCLOUD_WORKLOAD_RPC_START:
+        result=opencloud_workload_manager_start(m,q->workload_id,now_seconds());break;
+    case OPENCLOUD_WORKLOAD_RPC_STOP:
+        result=opencloud_workload_manager_stop(m,q->workload_id,now_seconds());break;
+    case OPENCLOUD_WORKLOAD_RPC_INSPECT:
+    case OPENCLOUD_WORKLOAD_RPC_LOGS:
+        record=opencloud_workload_manager_find(m,q->workload_id);
+        if(!record)result=OPENCLOUD_WORKLOAD_MANAGER_ERROR_NOT_FOUND;
+        else safe_response_record(r,record);
+        break;
+    case OPENCLOUD_WORKLOAD_RPC_LIST:
+        r->record_count=(uint32_t)m->count;
+        for(i=0U;i<m->count;++i){
+            r->records[i]=m->records[i];
+            r->records[i].process.native_id=0;r->records[i].process.active=0;
+            r->records[i].process.output_handle=-1;r->records[i].process.process_handle=-1;
+            r->records[i].process.job_handle=-1;
+        }break;
+    default:result=OPENCLOUD_WORKLOAD_MANAGER_ERROR_ARGUMENT;break;
+    }
+    r->result=(uint32_t)result;return 0;
+}
+
+int opencloud_workload_supervisor_run(const char *pipe_path,const char *state_path,
+    opencloud_workload_service_continue_fn should_continue,void *context)
+{
+    wchar_t *pipe_name=wide(pipe_path),*state_name=wide(state_path),*mutex_name=NULL;
+    SECURITY_ATTRIBUTES sa;
+    PSECURITY_DESCRIPTOR descriptor=NULL;
+    HANDLE mutex= NULL;
+    opencloud_workload_manager *manager=NULL;
+    int result=1;
+    size_t i;
+    if(!pipe_name||!state_name||!is_local_pipe(pipe_name)||!should_continue)goto done;
+    if(security_attributes(&sa,&descriptor)!=0)goto done;
+    mutex_name=(wchar_t *)calloc(wcslen(state_name)+32U,sizeof(wchar_t));
+    if(!mutex_name)goto done;
+    swprintf(mutex_name,wcslen(state_name)+32U,L"Local\\OpenCloudState-%08lx",
+             (unsigned long)GetCurrentProcessId());
+    /* The state lock is held for the supervisor lifetime. */
+    mutex=CreateMutexW(&sa,FALSE,mutex_name);
+    if(!mutex||WaitForSingleObject(mutex,0)!=WAIT_OBJECT_0)goto done;
+    manager=(opencloud_workload_manager *)calloc(1U,sizeof(*manager));
+    if(!manager)goto done;
+    opencloud_workload_manager_init(manager);
+    if(load_state(state_name,manager)!=0||save_state(state_name,manager,&sa)!=0)goto done;
+    result=0;
+    while(should_continue(context)){
+        HANDLE pipe=CreateNamedPipeW(pipe_name,PIPE_ACCESS_DUPLEX,
+            PIPE_TYPE_BYTE|PIPE_READMODE_BYTE|PIPE_NOWAIT|PIPE_REJECT_REMOTE_CLIENTS,
+            1U,(DWORD)sizeof(opencloud_workload_rpc_response),
+            (DWORD)sizeof(opencloud_workload_rpc_request),200U,&sa);
+        if(pipe==INVALID_HANDLE_VALUE){result=1;break;}
+        if(!ConnectNamedPipe(pipe,NULL)&&GetLastError()!=ERROR_PIPE_LISTENING&&
+           GetLastError()!=ERROR_PIPE_CONNECTED){CloseHandle(pipe);Sleep(100U);continue;}
+        {
+            DWORD mode=PIPE_READMODE_BYTE|PIPE_WAIT;
+            if(GetNamedPipeHandleStateW(pipe,&mode,NULL,NULL,NULL,NULL,0)){
+                opencloud_workload_rpc_request *request=(opencloud_workload_rpc_request *)calloc(1U,sizeof(*request));
+                opencloud_workload_rpc_response *response=(opencloud_workload_rpc_response *)calloc(1U,sizeof(*response));
+                if(request&&response&&read_exact(pipe,request,(DWORD)sizeof(*request))==0&&
+                   handle_request(manager,request,response)==0){
+                    if(request->operation==OPENCLOUD_WORKLOAD_RPC_SUBMIT||
+                       request->operation==OPENCLOUD_WORKLOAD_RPC_START||
+                       request->operation==OPENCLOUD_WORKLOAD_RPC_STOP)
+                        (void)save_state(state_name,manager,&sa);
+                    (void)write_exact(pipe,response,(DWORD)sizeof(*response));
+                }
+                free(request);free(response);
+            }
+        }
+        FlushFileBuffers(pipe);DisconnectNamedPipe(pipe);CloseHandle(pipe);
+        for(i=0U;i<manager->count;++i){
+            opencloud_workload_record *record=&manager->records[i];
+            if(record->state==OPENCLOUD_WORKLOAD_STATE_RUNNING)
+                (void)opencloud_workload_manager_refresh(manager,record->spec.workload_id,now_seconds());
+        }
+        (void)save_state(state_name,manager,&sa);
+    }
+    for(i=0U;i<manager->count;++i)
+        if(manager->records[i].state==OPENCLOUD_WORKLOAD_STATE_RUNNING)
+            (void)opencloud_workload_manager_stop(manager,manager->records[i].spec.workload_id,now_seconds());
+    if(save_state(state_name,manager,&sa)!=0)result=1;
+done:
+    if(mutex){ReleaseMutex(mutex);CloseHandle(mutex);}
+    free(manager);free(mutex_name);free(pipe_name);free(state_name);
+    if(descriptor)LocalFree(descriptor);
+    return result;
+}
+
+int opencloud_workload_client_call(const char *pipe_path,
+    const opencloud_workload_rpc_request *request,opencloud_workload_rpc_response *response)
+{
+    wchar_t *name=wide(pipe_path);
+    HANDLE pipe;
+    int result=-1;
+    if(!name||!is_local_pipe(name)||!request||!response){free(name);return -1;}
+    if(WaitNamedPipeW(name,3000U)){
+        pipe=CreateFileW(name,GENERIC_READ|GENERIC_WRITE,0,NULL,OPEN_EXISTING,0,NULL);
+        if(pipe!=INVALID_HANDLE_VALUE){
+            if(write_exact(pipe,request,(DWORD)sizeof(*request))==0&&
+               read_exact(pipe,response,(DWORD)sizeof(*response))==0&&
+               memcmp(response->magic,RPC_MAGIC,8U)==0&&
+               response->version==OPENCLOUD_WORKLOAD_RPC_VERSION&&
+               response->record_count<=OPENCLOUD_WORKLOAD_MANAGER_CAPACITY)result=0;
+            CloseHandle(pipe);
+        }
+    }
+    free(name);return result;
 }
