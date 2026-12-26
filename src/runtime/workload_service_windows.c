@@ -354,6 +354,7 @@ int opencloud_workload_supervisor_run(const char *pipe_path,const char *state_pa
     if(load_state(state_name,manager)!=0||save_state(state_name,manager,&sa)!=0)goto done;
     result=0;
     while(should_continue(context)){
+        int dirty=0;
         HANDLE pipe=CreateNamedPipeW(pipe_name,PIPE_ACCESS_DUPLEX,
             PIPE_TYPE_BYTE|PIPE_READMODE_BYTE|PIPE_NOWAIT|PIPE_REJECT_REMOTE_CLIENTS,
             1U,(DWORD)sizeof(opencloud_workload_rpc_response),
@@ -379,7 +380,7 @@ int opencloud_workload_supervisor_run(const char *pipe_path,const char *state_pa
                     if(request->operation==OPENCLOUD_WORKLOAD_RPC_SUBMIT||
                        request->operation==OPENCLOUD_WORKLOAD_RPC_START||
                        request->operation==OPENCLOUD_WORKLOAD_RPC_STOP)
-                        (void)save_state(state_name,manager,&sa);
+                        dirty=1;
                     (void)write_exact(pipe,response,(DWORD)sizeof(*response));
                 }
                 free(request);free(response);
@@ -388,10 +389,16 @@ int opencloud_workload_supervisor_run(const char *pipe_path,const char *state_pa
         FlushFileBuffers(pipe);DisconnectNamedPipe(pipe);CloseHandle(pipe);
         for(i=0U;i<manager->count;++i){
             opencloud_workload_record *record=&manager->records[i];
-            if(record->state==OPENCLOUD_WORKLOAD_STATE_RUNNING)
+            if(record->state==OPENCLOUD_WORKLOAD_STATE_RUNNING){
+                size_t old_output=record->output_size;
+                int old_truncated=record->output_truncated;
+                opencloud_workload_state old_state=record->state;
                 (void)opencloud_workload_manager_refresh(manager,record->spec.workload_id,now_seconds());
+                if(record->output_size!=old_output||record->output_truncated!=old_truncated||
+                   record->state!=old_state)dirty=1;
+            }
         }
-        (void)save_state(state_name,manager,&sa);
+        if(dirty&&save_state(state_name,manager,&sa)!=0){result=1;break;}
     }
     for(i=0U;i<manager->count;++i)
         if(manager->records[i].state==OPENCLOUD_WORKLOAD_STATE_RUNNING)
