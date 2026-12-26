@@ -99,6 +99,6 @@ Do not claim universal platform support because the code compiles. Publish a tes
 - [x] Concurrent coordinator dispatcher for up to 64 approved TLS peers, with JOIN/HEARTBEAT/LEAVE handling.
 - [x] Multi-peer TLS trust bundle and bounded concurrent connection handling (up to 64 approved peers).
 - [ ] Durable enrollment automation, authorization roles, and network service hardening.
-- [x] Authenticated one-time node inventory report (OS, architecture, CPU count, physical memory) retained in coordinator memory.
+- [x] Authenticated periodic node inventory reporting (OS, architecture, CPU count, physical memory) retained in coordinator memory and persisted as snapshots.
 - [x] Persistent inventory snapshots validated against approved node identities.
-- [ ] Periodic inventory refresh and resource-delta reporting.
+- [x] Periodic inventory refresh (every five heartbeats, capped at one hour); [ ] resource-delta reporting.
