@@ -184,7 +184,7 @@ int opencloud_windows_service_install(const char *service_name,
     qstate = quote_argument(state);
     if (!qexe || !qpipe || !qstate) goto done;
     {
-        size_t n = wcslen(qexe)+wcslen(qpipe)+wcslen(qstate)+64U;
+        size_t n = wcslen(qexe)+wcslen(name)+wcslen(qpipe)+wcslen(qstate)+64U;
         command = (wchar_t *)calloc(n, sizeof(wchar_t));
         if (!command) goto done;
         (void)swprintf(command,n,L"%ls workload service run --name %ls --socket %ls --state %ls",
@@ -197,15 +197,19 @@ int opencloud_windows_service_install(const char *service_name,
         command,L"NT AUTHORITY\\LocalService",NULL,NULL,NULL,NULL);
     if (!service) goto done;
     sid_info.dwServiceSidType = SERVICE_SID_TYPE_UNRESTRICTED;
-    if (!ChangeServiceConfig2W(service,SERVICE_CONFIG_SERVICE_SID_INFO,&sid_info))
+    if (!ChangeServiceConfig2W(service,SERVICE_CONFIG_SERVICE_SID_INFO,&sid_info)) {
+        (void)DeleteService(service);
         goto done;
+    }
     actions[0].Type=SC_ACTION_RESTART; actions[0].Delay=5000U;
     actions[1].Type=SC_ACTION_RESTART; actions[1].Delay=15000U;
     actions[2].Type=SC_ACTION_RESTART; actions[2].Delay=60000U;
     memset(&failures,0,sizeof(failures));
     failures.dwResetPeriod=86400U; failures.cActions=3U; failures.lpsaActions=actions;
-    if (!ChangeServiceConfig2W(service,SERVICE_CONFIG_FAILURE_ACTIONS,&failures))
+    if (!ChangeServiceConfig2W(service,SERVICE_CONFIG_FAILURE_ACTIONS,&failures)) {
+        (void)DeleteService(service);
         goto done;
+    }
     result=0;
 done:
     if(service)CloseServiceHandle(service);
