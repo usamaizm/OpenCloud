@@ -427,6 +427,23 @@ int opencloud_cluster_serve_peer(
     return result;
 }
 
+static opencloud_cluster_result send_local_inventory(
+    opencloud_tls_channel *channel, const char *node_id, const char *fingerprint)
+{
+    const opencloud_platform_info platform = opencloud_get_platform_info();
+    opencloud_cluster_inventory inventory;
+    (void)memset(&inventory, 0, sizeof(inventory));
+    (void)snprintf(inventory.node_id, sizeof(inventory.node_id), "%s", node_id);
+    (void)snprintf(inventory.fingerprint, sizeof(inventory.fingerprint), "%s", fingerprint);
+    (void)snprintf(inventory.operating_system, sizeof(inventory.operating_system), "%s",
+        platform.operating_system != NULL ? platform.operating_system : "unknown");
+    (void)snprintf(inventory.architecture, sizeof(inventory.architecture), "%s",
+        platform.architecture != NULL ? platform.architecture : "unknown");
+    inventory.logical_cpu_count = platform.logical_cpu_count;
+    inventory.memory_bytes = platform.physical_memory_bytes;
+    return opencloud_cluster_inventory_send(channel, &inventory);
+}
+
 static int opencloud_cluster_agent_once(
     const char *host, const char *service,
     const char *identity_directory, const char *coordinator_certificate,
@@ -462,32 +479,29 @@ static int opencloud_cluster_agent_once(
     if (opencloud_cluster_send(&channel, OPENCLOUD_MESSAGE_CLUSTER_JOIN,
             node_id, own_fingerprint) != OPENCLOUD_CLUSTER_OK)
         goto cleanup;
-    {
-        const opencloud_platform_info platform = opencloud_get_platform_info();
-        opencloud_cluster_inventory inventory;
-        (void)memset(&inventory, 0, sizeof(inventory));
-        (void)snprintf(inventory.node_id, sizeof(inventory.node_id), "%s", node_id);
-        (void)snprintf(inventory.fingerprint, sizeof(inventory.fingerprint), "%s", own_fingerprint);
-        (void)snprintf(inventory.operating_system, sizeof(inventory.operating_system), "%s",
-            platform.operating_system != NULL ? platform.operating_system : "unknown");
-        (void)snprintf(inventory.architecture, sizeof(inventory.architecture), "%s",
-            platform.architecture != NULL ? platform.architecture : "unknown");
-        inventory.logical_cpu_count = platform.logical_cpu_count;
-        inventory.memory_bytes = platform.physical_memory_bytes;
-        if (opencloud_cluster_inventory_send(&channel, &inventory) != OPENCLOUD_CLUSTER_OK)
-            goto cleanup;
-    }
+    if (send_local_inventory(&channel, node_id, own_fingerprint) != OPENCLOUD_CLUSTER_OK)
+        goto cleanup;
     (void)printf("Joined cluster as '%s'.\n", node_id);
     {
-        uint32_t elapsed = 0U;
+        uint32_t heartbeat_elapsed = 0U;
+        uint32_t inventory_elapsed = 0U;
+        uint32_t inventory_interval = heartbeat_interval_seconds * 5U;
+        if (inventory_interval > 3600U) inventory_interval = 3600U;
         while (should_continue(context) != 0) {
             sleep_one_second();
             if (should_continue(context) == 0) break;
-            ++elapsed;
-            if (elapsed >= heartbeat_interval_seconds) {
-                elapsed = 0U;
+            ++heartbeat_elapsed;
+            ++inventory_elapsed;
+            if (heartbeat_elapsed >= heartbeat_interval_seconds) {
+                heartbeat_elapsed = 0U;
                 if (opencloud_cluster_send(&channel, OPENCLOUD_MESSAGE_CLUSTER_HEARTBEAT,
                         node_id, own_fingerprint) != OPENCLOUD_CLUSTER_OK)
+                    goto cleanup;
+            }
+            if (inventory_elapsed >= inventory_interval) {
+                inventory_elapsed = 0U;
+                if (send_local_inventory(&channel, node_id, own_fingerprint) !=
+                    OPENCLOUD_CLUSTER_OK)
                     goto cleanup;
             }
         }
