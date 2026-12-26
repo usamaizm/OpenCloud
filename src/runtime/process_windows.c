@@ -318,13 +318,18 @@ opencloud_workload_result opencloud_workload_stop(opencloud_workload_process *pr
     if (!process->active) return OPENCLOUD_WORKLOAD_OK;
     child = handle_from_value(process->process_handle);
     job = handle_from_value(process->job_handle);
-    if (!TerminateJobObject(job, 1U)) return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
+    if (job != NULL && job != INVALID_HANDLE_VALUE) {
+        if (!TerminateJobObject(job, 1U)) return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
+    } else if (!TerminateProcess(child, 1U)) {
+        return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
+    }
     wait_result = WaitForSingleObject(child, 1000U);
     if (wait_result != WAIT_OBJECT_0 && wait_result != WAIT_TIMEOUT)
         return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
     if (wait_result == WAIT_TIMEOUT) {
-        (void)CloseHandle(job);
+        if (job != NULL && job != INVALID_HANDLE_VALUE) (void)CloseHandle(job);
         process->job_handle = -1;
+        (void)TerminateProcess(child, 1U);
         wait_result = WaitForSingleObject(child, 1000U);
         if (wait_result != WAIT_OBJECT_0) return OPENCLOUD_WORKLOAD_ERROR_SYSTEM;
     }
