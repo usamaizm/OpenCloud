@@ -64,6 +64,12 @@ if(BUILD_TESTING)
         target_compile_options(opencloud_workload_service_windows_tests PRIVATE $<$<C_COMPILER_ID:MSVC>:/UNDEBUG> $<$<NOT:$<C_COMPILER_ID:MSVC>>:-UNDEBUG>)
         add_test(NAME opencloud_workload_service_windows_tests COMMAND opencloud_workload_service_windows_tests)
         set_tests_properties(opencloud_workload_service_windows_tests PROPERTIES TIMEOUT 30)
+
+        add_executable(opencloud_windows_service_tests tests/test_windows_service.c)
+        target_link_libraries(opencloud_windows_service_tests PRIVATE opencloud_core)
+        target_compile_options(opencloud_windows_service_tests PRIVATE $<$<C_COMPILER_ID:MSVC>:/UNDEBUG> $<$<NOT:$<C_COMPILER_ID:MSVC>>:-UNDEBUG>)
+        add_test(NAME opencloud_windows_service_tests COMMAND opencloud_windows_service_tests)
+        set_tests_properties(opencloud_windows_service_tests PROPERTIES TIMEOUT 60)
     endif()
 
     add_executable(opencloud_core_tests tests/test_core.c)
