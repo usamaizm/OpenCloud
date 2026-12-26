@@ -1,0 +1,73 @@
+# Cluster Session Security Design
+
+**Status:** Design contract; not implemented. Remote workload-control messages remain disabled.
+
+## Security goals
+
+The cluster service must reject application frames copied from an earlier TLS connection, even when the same approved certificate reconnects. It must also distinguish authentication (which certificate established the channel) from authorization (which operations that node may perform).
+
+The coordinator's operator-managed trust registry remains the source of node identity approval. TLS certificate authentication alone does not grant administrative authority.
+
+## Threat boundaries
+
+This design addresses replay of previously valid cluster application frames across reconnects, duplicate/reordered frames within a session, and unauthorized message types from an authenticated but insufficiently privileged peer.
+
+It does not protect a compromised node or private key, prevent an authorized worker from lying about its own inventory, provide Byzantine consensus, or make the coordinator highly available. TLS continues to protect confidentiality and integrity in transit. The protocol challenge is not a replacement for TLS.
+
+## Session envelope (planned protocol revision)
+
+The current cluster message payloads are version-1 fixed-width records and have no freshness field. A future cluster protocol revision will wrap every application payload in a fixed session envelope:
+
+| Field | Size | Purpose |
+|---|---:|---|
+| Session challenge | 32 bytes | Coordinator-generated cryptographically random value, unique per accepted TLS connection |
+| Sequence number | 8 bytes | Unsigned monotonically increasing per-direction message counter, network byte order |
+| Application payload | bounded | Existing JOIN, HEARTBEAT, LEAVE, or INVENTORY payload |
+
+The coordinator generates the challenge with OpenSSL RAND_bytes() only after mutual TLS authentication succeeds. It sends a dedicated challenge control frame before accepting any cluster application frame. The agent must receive and validate that exact challenge before sending application data.
+
+Every agent-to-coordinator application frame carries the challenge and its next sequence number. The coordinator verifies the challenge in constant time and requires the sequence to be exactly the next expected value for that session. It rejects duplicate, skipped, or out-of-order frames and closes the session on failure. Sequence state is per connection and starts from a specified initial value; it is never trusted from the peer and need not be persisted across restarts.
+
+The challenge must be included in every application frame, not merely the first JOIN. Otherwise an old HEARTBEAT, LEAVE, or INVENTORY frame could be replayed after a fresh connection. A challenge is bound to the TLS session that received it; a captured old envelope cannot be accepted under a new challenge. A new challenge is generated for every reconnect, including replacement of an existing peer session.
+
+Challenge generation failure is fatal to that connection. There is no predictable fallback, timestamp-only freshness, or reuse of a previous challenge. The challenge and sequence fields have fixed sizes and are checked before application payload decoding. Existing protocol version 1 cluster frames must not silently downgrade into the new session protocol; coordinator and agent compatibility must be explicit.
+
+The server-to-agent direction must use the same envelope and independent sequence counter before any future remote commands are introduced. This keeps replay and ordering rules symmetric.
+
+## Authorization roles (planned)
+
+Authentication resolves the TLS certificate fingerprint to exactly one approved node ID. Authorization then checks a locally configured role and a per-message permission table. The initial roles should be deliberately narrow:
+
+- worker: may JOIN, HEARTBEAT, LEAVE, and submit its own INVENTORY only.
+- observer: may receive explicitly public/read-only cluster information; cannot change membership or inventory.
+- operator: reserved for separately authenticated operator tooling; not implicitly granted to a worker certificate.
+
+Unknown roles and unknown message types fail closed. A worker may not claim another node ID, change its own role, approve peers, mutate trust, or invoke workload lifecycle operations. Role assignment is local coordinator policy, not a role asserted in a network payload. The trust/authorization file format must be versioned, strict, owner-protected, and reject duplicate identities or unknown role names.
+
+Remote workload control requires a separate authorization review and explicit permissions for submit, start, stop, inspect, logs, and delete. No role receives those permissions by default. Workload requests must additionally be scoped to an approved target node and validated workload specification; arbitrary shell strings remain prohibited.
+
+## Migration and compatibility
+
+The current cluster service is an early protocol implementation with no negotiation. The security revision must define a new cluster envelope version and reject legacy cluster frames unless an operator explicitly enables a temporary compatibility mode. Compatibility mode must be visibly unsafe for replay-sensitive deployments and must never be enabled silently.
+
+The trust registry migration must preserve existing approved certificate fingerprints while assigning the least-privileged worker role. Migration must be atomic and must reject malformed or ambiguous records. A failed migration must not partially replace the existing trust file.
+
+## Required tests before marking complete
+
+1. A fresh TLS connection receives a fresh 32-byte challenge.
+2. A captured old JOIN, HEARTBEAT, LEAVE, and INVENTORY envelope is rejected on a new connection.
+3. A wrong challenge, truncated envelope, duplicate sequence, skipped sequence, and out-of-order sequence are rejected before membership or inventory mutation.
+4. Challenge generation failure aborts the connection.
+5. Reconnect and authenticated session replacement use a new challenge and reset only that session's counters.
+6. An authenticated worker cannot send unknown or operator-only message types.
+7. Role assignment survives trust-registry save/load and migration; malformed roles fail closed.
+8. Existing two-worker reconnect, heartbeat lease, periodic inventory refresh, and shutdown integration tests continue to pass on POSIX and Windows.
+
+## Implementation order
+
+1. Implement the versioned session envelope, cryptographic challenge exchange, and per-direction sequence validation.
+2. Add a versioned local role registry and centralized per-message authorization checks.
+3. Add negative integration tests for replay and privilege violations.
+4. Only then design and implement remote workload-control messages.
+
+Until those steps are implemented and validated, the existing cluster service should be treated as authenticated inventory and membership transport only—not a secure remote administration plane.
