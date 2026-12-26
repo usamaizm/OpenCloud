@@ -491,21 +491,31 @@ int opencloud_workload_supervisor_run(
     }
     {
         size_t i;
+        int shutdown_error = 0;
         for (i = 0U; i < manager->count; ++i) {
             opencloud_workload_record *record = &manager->records[i];
             if (record->state == OPENCLOUD_WORKLOAD_STATE_RUNNING) {
-                (void)opencloud_workload_manager_stop(
-                    manager, record->spec.workload_id, monotonic_seconds());
+                opencloud_workload_manager_result stop_result =
+                    opencloud_workload_manager_stop(
+                        manager, record->spec.workload_id, monotonic_seconds());
+                if (stop_result != OPENCLOUD_WORKLOAD_MANAGER_OK) {
+                    (void)fprintf(stderr,
+                        "OpenCloud: failed to stop workload '%s' during shutdown: %s\\n",
+                        record->spec.workload_id,
+                        opencloud_workload_manager_result_name(stop_result));
+                    shutdown_error = 1;
+                }
             }
         }
-    }
-    close(listener);
-    (void)unlink(socket_path);
-    {
-        int result = save_state(state_path, manager) == 0 ? 0 : 1;
-        close(lock_fd);
-        free(manager);
-        return result;
+        close(listener);
+        (void)unlink(socket_path);
+        {
+            int result = (shutdown_error == 0 &&
+                          save_state(state_path, manager) == 0) ? 0 : 1;
+            close(lock_fd);
+            free(manager);
+            return result;
+        }
     }
 }
 
