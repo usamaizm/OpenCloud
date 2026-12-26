@@ -43,14 +43,31 @@ static int is_local_pipe(const wchar_t *name)
 
 static int security_attributes(SECURITY_ATTRIBUTES *sa, PSECURITY_DESCRIPTOR *descriptor)
 {
-    /* Owner rights and SYSTEM only; remote named-pipe clients are also rejected. */
-    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            L"D:P(A;;GA;;;SY)(A;;GA;;;OW)", SDDL_REVISION_1,
-            descriptor, NULL)) return -1;
-    sa->nLength = sizeof(*sa);
-    sa->lpSecurityDescriptor = *descriptor;
-    sa->bInheritHandle = FALSE;
-    return 0;
+    HANDLE token=NULL;
+    DWORD needed=0U;
+    TOKEN_USER *user=NULL;
+    LPWSTR sid_text=NULL;
+    wchar_t sddl[256];
+    int result=-1;
+    if(!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token))goto done;
+    (void)GetTokenInformation(token,TokenUser,NULL,0U,&needed);
+    if(needed==0U)goto done;
+    user=(TOKEN_USER *)malloc(needed);
+    if(!user||!GetTokenInformation(token,TokenUser,user,needed,&needed))goto done;
+    if(!ConvertSidToStringSidW(user->User.Sid,&sid_text))goto done;
+    if(swprintf(sddl,256U,L"O:%lsD:P(A;;GA;;;SY)(A;;GA;;;%ls)",
+                sid_text,sid_text)<0)goto done;
+    if(!ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl,SDDL_REVISION_1,descriptor,NULL))goto done;
+    sa->nLength=sizeof(*sa);
+    sa->lpSecurityDescriptor=*descriptor;
+    sa->bInheritHandle=FALSE;
+    result=0;
+done:
+    if(sid_text)LocalFree(sid_text);
+    if(user)free(user);
+    if(token)CloseHandle(token);
+    return result;
 }
 
 static int read_exact(HANDLE h, void *buffer, DWORD length)
