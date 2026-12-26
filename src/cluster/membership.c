@@ -155,6 +155,14 @@ cleanup:
     return valid;
 }
 
+static FILE *windows_open_read_file(const char *path)
+{
+    wchar_t wide_path[2048];
+    if (!utf8_path_to_wide(path, wide_path, sizeof(wide_path) / sizeof(wide_path[0])))
+        return NULL;
+    return _wfopen(wide_path, L"r");
+}
+
 static int replace_file_atomically(const char *temporary, const char *destination)
 {
     wchar_t wide_temporary[2048];
@@ -339,7 +347,11 @@ opencloud_cluster_result opencloud_cluster_trust_load(
     if (!windows_validate_private_file(path))
         return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
 #endif
+#if defined(_WIN32)
+    file = windows_open_read_file(path);
+#else
     file = fopen(path, "r");
+#endif
     if (file == NULL) return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
     opencloud_cluster_init(&loaded);
     while (fgets(line, (int)sizeof(line), file) != NULL) {
@@ -474,7 +486,11 @@ opencloud_cluster_result opencloud_cluster_snapshot_load(
     if (!windows_validate_private_file(path))
         return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
 #endif
+#if defined(_WIN32)
+    file = windows_open_read_file(path);
+#else
     file = fopen(path, "r");
+#endif
     if (file == NULL) return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
     loaded = *cluster;
     while (fgets(line, (int)sizeof(line), file) != NULL) {
