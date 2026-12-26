@@ -46,7 +46,7 @@ Payloads are limited to 1 MiB. `opencloud_protocol_receive()` writes into a call
 
 ## Tests
 
-On POSIX systems, CTest runs `opencloud_transport_tests` to validate multi-certificate TLS trust bundles and `opencloud_cluster_service_tests` to start a coordinator plus two concurrent agents, verify JOIN/heartbeat processing, and reload their persisted inventories. The Windows CI job builds the portable TCP and threaded coordinator code; these end-to-end integration tests are currently POSIX-only.
+On POSIX systems, CTest runs `opencloud_transport_tests` to validate multi-certificate TLS trust bundles and `opencloud_cluster_service_tests` to start a coordinator plus two concurrent agents, verify JOIN/heartbeat processing, exercise a periodic inventory refresh, and reload their persisted inventories. The Windows CI job builds the portable TCP and threaded coordinator code; these end-to-end integration tests are currently POSIX-only.
 
 ## Remaining limitations
 
@@ -100,6 +100,6 @@ Repeat the join command for each approved worker. The coordinator authenticates 
 
 Inventory snapshots are stored separately from the trust registry in a strict text file. They are atomically replaced and owner-only on POSIX; Windows operators must secure the containing directory and NTFS ACLs. The coordinator restores inventory only when the saved node ID and fingerprint still match an approved identity. Live ONLINE/STALE state is intentionally not restored after restart; peers must reconnect and JOIN again.
 
-The agent reconnects after transport failure using exponential backoff capped at 30 seconds. A coordinator shutdown interrupts active peer sockets so worker threads can exit. TLS handshakes are bounded by a short socket timeout; established peer reads use the heartbeat lease timeout so ordinary heartbeat intervals do not cause idle disconnects.
+The agent reconnects after transport failure using exponential backoff capped at 30 seconds. It sends inventory immediately after JOIN, then refreshes it every five heartbeat intervals, capped at one hour, so updated capability readings are persisted without requiring reconnect. A coordinator shutdown interrupts active peer sockets so worker threads can exit. TLS handshakes are bounded by a short socket timeout; established peer reads use the heartbeat lease timeout so ordinary heartbeat intervals do not cause idle disconnects.
 
 This remains an early control-plane implementation: no nonblocking event loop, connect deadline, authorization roles, replay protection, inventory version negotiation, coordinator failover, or workload control plane. A trust bundle is a local operator-managed file; certificate enrollment and rotation are not automated.
