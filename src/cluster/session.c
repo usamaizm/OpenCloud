@@ -5,6 +5,17 @@
 #include <openssl/rand.h>
 #include <string.h>
 
+static void put_u16(unsigned char *out, uint16_t value)
+{
+    out[0] = (unsigned char)(value >> 8);
+    out[1] = (unsigned char)(value & 0xffU);
+}
+
+static uint16_t get_u16(const unsigned char *in)
+{
+    return (uint16_t)(((uint16_t)in[0] << 8) | (uint16_t)in[1]);
+}
+
 static void put_u64(unsigned char *out, uint64_t value)
 {
     size_t i;
@@ -90,9 +101,11 @@ opencloud_cluster_session_result opencloud_cluster_session_encode(
         return OPENCLOUD_CLUSTER_SESSION_ERROR_CAPACITY;
     if (session->send_sequence == UINT64_MAX)
         return OPENCLOUD_CLUSTER_SESSION_ERROR_SEQUENCE;
-    (void)memcpy(output, session->challenge, sizeof(session->challenge));
-    put_u64(output + OPENCLOUD_CLUSTER_SESSION_CHALLENGE_SIZE,
-        session->send_sequence);
+    put_u16(output, (uint16_t)OPENCLOUD_CLUSTER_SESSION_VERSION);
+    (void)memcpy(output + OPENCLOUD_CLUSTER_SESSION_VERSION_SIZE,
+        session->challenge, sizeof(session->challenge));
+    put_u64(output + OPENCLOUD_CLUSTER_SESSION_VERSION_SIZE +
+        OPENCLOUD_CLUSTER_SESSION_CHALLENGE_SIZE, session->send_sequence);
     if (payload_length != 0U)
         (void)memcpy(output + OPENCLOUD_CLUSTER_SESSION_HEADER_SIZE,
             payload, payload_length);
@@ -113,10 +126,13 @@ opencloud_cluster_session_result opencloud_cluster_session_decode(
         return OPENCLOUD_CLUSTER_SESSION_ERROR_ARGUMENT;
     if (envelope_length < OPENCLOUD_CLUSTER_SESSION_HEADER_SIZE)
         return OPENCLOUD_CLUSTER_SESSION_ERROR_ARGUMENT;
-    if (CRYPTO_memcmp(envelope, session->challenge,
-            OPENCLOUD_CLUSTER_SESSION_CHALLENGE_SIZE) != 0)
+    if (get_u16(envelope) != (uint16_t)OPENCLOUD_CLUSTER_SESSION_VERSION)
+        return OPENCLOUD_CLUSTER_SESSION_ERROR_VERSION;
+    if (CRYPTO_memcmp(envelope + OPENCLOUD_CLUSTER_SESSION_VERSION_SIZE,
+            session->challenge, OPENCLOUD_CLUSTER_SESSION_CHALLENGE_SIZE) != 0)
         return OPENCLOUD_CLUSTER_SESSION_ERROR_REPLAY;
-    sequence = get_u64(envelope + OPENCLOUD_CLUSTER_SESSION_CHALLENGE_SIZE);
+    sequence = get_u64(envelope + OPENCLOUD_CLUSTER_SESSION_VERSION_SIZE +
+        OPENCLOUD_CLUSTER_SESSION_CHALLENGE_SIZE);
     if (sequence != session->receive_sequence)
         return OPENCLOUD_CLUSTER_SESSION_ERROR_SEQUENCE;
     body_length = envelope_length - OPENCLOUD_CLUSTER_SESSION_HEADER_SIZE;
