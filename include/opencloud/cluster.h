@@ -79,6 +79,8 @@ typedef struct opencloud_cluster_event {
 } opencloud_cluster_event;
 
 void opencloud_cluster_init(opencloud_cluster *cluster);
+/* Reset volatile membership after coordinator restart while preserving trust and last-known inventory. */
+void opencloud_cluster_recover(opencloud_cluster *cluster);
 /* Trust registry is stored as strict text and protected with owner-only permissions. */
 opencloud_cluster_result opencloud_cluster_trust_save(
     const char *path, const opencloud_cluster *cluster);
