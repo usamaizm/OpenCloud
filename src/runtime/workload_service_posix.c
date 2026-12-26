@@ -239,6 +239,16 @@ static int load_state(const char *path, opencloud_workload_manager *manager)
             opencloud_workload_validate(&r->spec) != OPENCLOUD_WORKLOAD_OK) {
             free(records); return -1;
         }
+        {
+            size_t previous;
+            for (previous = 0U; previous < i; ++previous) {
+                if (strcmp(manager->records[previous].spec.workload_id,
+                           r->spec.workload_id) == 0) {
+                    free(records);
+                    return -1;
+                }
+            }
+        }
         r->state = (opencloud_workload_state)state;
         r->output_truncated = (int)truncated;
         (void)memcpy(r->output, p + offset, r->output_size);
