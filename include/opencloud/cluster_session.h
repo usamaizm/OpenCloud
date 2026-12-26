@@ -34,6 +34,10 @@ typedef struct opencloud_cluster_session {
 /* Creates a fresh unpredictable challenge using OpenSSL RAND_bytes(). */
 opencloud_cluster_session_result opencloud_cluster_session_init(
     opencloud_cluster_session *session);
+/* Initializes the remote side from the challenge received over authenticated TLS. */
+opencloud_cluster_session_result opencloud_cluster_session_accept_challenge(
+    opencloud_cluster_session *session,
+    const unsigned char challenge[OPENCLOUD_CLUSTER_SESSION_CHALLENGE_SIZE]);
 /* Encodes challenge || sequence(big-endian) || payload into caller storage. */
 opencloud_cluster_session_result opencloud_cluster_session_encode(
     opencloud_cluster_session *session, const void *payload, size_t payload_length,
