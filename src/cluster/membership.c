@@ -473,6 +473,8 @@ opencloud_cluster_result opencloud_cluster_snapshot_load(
     FILE *file;
     char line[512];
     opencloud_cluster loaded;
+    char seen_node_ids[OPENCLOUD_CLUSTER_MAX_PEERS][OPENCLOUD_CLUSTER_NODE_ID_SIZE];
+    size_t seen_count = 0U;
     if (path == NULL || path[0] == '\0' || cluster == NULL)
         return OPENCLOUD_CLUSTER_ERROR_ARGUMENT;
 #if !defined(_WIN32)
@@ -512,6 +514,20 @@ opencloud_cluster_result opencloud_cluster_snapshot_load(
             !valid_node_id(node_id) || !valid_fingerprint(fingerprint) ||
             os[0] == '\0' || arch[0] == '\0') {
             (void)fclose(file); return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+        }
+        if (seen_count >= OPENCLOUD_CLUSTER_MAX_PEERS) {
+            (void)fclose(file); return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+        }
+        {
+            size_t seen_index;
+            for (seen_index = 0U; seen_index < seen_count; ++seen_index) {
+                if (strcmp(seen_node_ids[seen_index], node_id) == 0) {
+                    (void)fclose(file); return OPENCLOUD_CLUSTER_ERROR_PROTOCOL;
+                }
+            }
+            (void)snprintf(seen_node_ids[seen_count],
+                sizeof(seen_node_ids[seen_count]), "%s", node_id);
+            ++seen_count;
         }
         for (i = 0U; i < loaded.peer_count; ++i) {
             if (strcmp(loaded.peers[i].node_id, node_id) == 0) {
