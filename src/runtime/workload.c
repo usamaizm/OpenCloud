@@ -2,6 +2,10 @@
 
 #include <ctype.h>
 #include <string.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 void opencloud_workload_spec_init(opencloud_workload_spec *spec)
 {
