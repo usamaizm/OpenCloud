@@ -50,7 +50,8 @@ A checkbox is complete only when code and tests support the claim. Platform supp
 - [x] Define an explicit little-endian, fixed-width version-2 workload metadata snapshot format independent of C structure layout.
 - [ ] Implement Windows named-pipe supervisor IPC and durable workload metadata storage.
 - [x] Add POSIX process-group termination for stopped workloads.
-- [ ] Add workload deletion/reclamation and service-manager packaging.
+- [x] Add workload deletion/reclamation for accepted and terminal records.
+- [ ] Add service-manager packaging.
 - [ ] Add native OS and container runtime adapters.
 - [ ] Test resource limits, failure recovery, and isolation boundaries.
 
