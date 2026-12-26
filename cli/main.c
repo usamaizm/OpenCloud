@@ -224,6 +224,43 @@ static int cluster_approve_command(const char *trust_path, const char *node_id,
     return 0;
 }
 
+static const char *cluster_role_label(opencloud_cluster_role role)
+{
+    switch (role) {
+    case OPENCLOUD_CLUSTER_ROLE_WORKER: return "worker";
+    case OPENCLOUD_CLUSTER_ROLE_OBSERVER: return "observer";
+    case OPENCLOUD_CLUSTER_ROLE_OPERATOR: return "operator";
+    default: return "invalid";
+    }
+}
+
+static int cluster_role_command(const char *trust_path, const char *node_id,
+                                const char *role_text)
+{
+    opencloud_cluster cluster;
+    opencloud_cluster_role role;
+    if (trust_path == NULL || node_id == NULL || role_text == NULL ||
+        opencloud_cluster_trust_load(trust_path, &cluster) != OPENCLOUD_CLUSTER_OK)
+        return 2;
+    if (strcmp(role_text, "worker") == 0) role = OPENCLOUD_CLUSTER_ROLE_WORKER;
+    else if (strcmp(role_text, "observer") == 0) role = OPENCLOUD_CLUSTER_ROLE_OBSERVER;
+    else if (strcmp(role_text, "operator") == 0) role = OPENCLOUD_CLUSTER_ROLE_OPERATOR;
+    else {
+        (void)fprintf(stderr, "Unknown role; use worker, observer, or operator.\\n");
+        return 2;
+    }
+    if (opencloud_cluster_set_peer_role(&cluster, node_id, role) != OPENCLOUD_CLUSTER_OK) {
+        (void)fprintf(stderr, "Unable to update role for approved peer.\\n");
+        return 1;
+    }
+    if (opencloud_cluster_trust_save(trust_path, &cluster) != OPENCLOUD_CLUSTER_OK) {
+        (void)fprintf(stderr, "Unable to save trust registry.\\n");
+        return 1;
+    }
+    (void)printf("Set peer '%s' role to %s.\\n", node_id, cluster_role_label(role));
+    return 0;
+}
+
 static int cluster_list_command(const char *trust_path)
 {
     opencloud_cluster cluster;
@@ -501,6 +538,9 @@ int main(int argc, char **argv)
             return cluster_approve_command(trust, option_value(argc, argv, "--id"),
                                            option_value(argc, argv, "--fingerprint"));
         if (strcmp(argv[2], "list") == 0) return cluster_list_command(trust);
+        if (strcmp(argv[2], "role") == 0)
+            return cluster_role_command(trust, option_value(argc, argv, "--id"),
+                option_value(argc, argv, "--role"));
         if (strcmp(argv[2], "serve") == 0) return run_cluster_serve(argc, argv);
         if (strcmp(argv[2], "join") == 0) return run_cluster_join(argc, argv);
         return 2;
