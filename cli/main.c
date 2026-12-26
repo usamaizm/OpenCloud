@@ -9,6 +9,7 @@
 #include <string.h>
 #if defined(_WIN32)
 #include <openssl/applink.c>
+#include "opencloud/windows_service.h"
 #endif
 
 #include "opencloud/agent.h"
@@ -175,6 +176,9 @@ static void print_usage(const char *program)
     (void)printf("  %s cluster serve --trust FILE --trust-bundle PEM --inventory FILE --identity-dir DIR --port PORT [--bind HOST] [--timeout SEC]\n", program);
     (void)printf("  %s cluster join --identity-dir DIR --id ID --host HOST --port PORT --coordinator-cert FILE --coordinator-fingerprint SHA256 [--interval SEC]\n", program);
     (void)printf("  %s workload supervisor --socket PATH --state FILE\n", program);
+#ifdef _WIN32
+    (void)printf("  %s workload service install|uninstall --name NAME [--display-name TEXT] [--socket PIPE] [--state FILE]\n", program);
+#endif
     (void)printf("  %s workload submit --socket PATH --id ID --exec ABSOLUTE_PATH [--workdir DIR] [--arg ARG]... [--cpu SEC] [--memory BYTES]\n", program);
     (void)printf("  %s workload start|stop|inspect|logs|delete --socket PATH ID\n", program);
     (void)printf("  %s workload list --socket PATH\n", program);
@@ -319,6 +323,40 @@ static int run_workload_command(int argc, char **argv)
     opencloud_workload_rpc_operation operation;
     int i;
     if (argc < 3) return 2;
+#ifdef _WIN32
+    if (strcmp(argv[2], "service") == 0) {
+        const char *name = option_value(argc, argv, "--name");
+        const char *display = option_value(argc, argv, "--display-name");
+        const char *pipe = option_value(argc, argv, "--socket");
+        const char *state = option_value(argc, argv, "--state");
+        if (name == NULL) name = "OpenCloudWorkloadSupervisor";
+        if (argc < 4) return 2;
+        if (strcmp(argv[3], "install") == 0) {
+            if (pipe == NULL || state == NULL) return 2;
+            if (opencloud_windows_service_install(name,
+                    display != NULL ? display : "OpenCloud Workload Supervisor",
+                    pipe, state) != 0) {
+                (void)fprintf(stderr, "Windows Service installation failed. Run elevated and grant NT AUTHORITY\\LocalService access to the state directory.\n");
+                return 1;
+            }
+            (void)printf("Installed Windows Service '%s'. Start it with: sc start %s\n", name, name);
+            return 0;
+        }
+        if (strcmp(argv[3], "uninstall") == 0) {
+            if (opencloud_windows_service_uninstall(name) != 0) {
+                (void)fprintf(stderr, "Windows Service removal failed.\n");
+                return 1;
+            }
+            (void)printf("Removed Windows Service '%s'.\n", name);
+            return 0;
+        }
+        if (strcmp(argv[3], "run") == 0) {
+            if (pipe == NULL || state == NULL) return 2;
+            return opencloud_windows_service_run(name, pipe, state);
+        }
+        return 2;
+    }
+#endif
     if (strcmp(argv[2], "supervisor") == 0) {
         const char *state_path = option_value(argc, argv, "--state");
         if (socket_path == NULL || state_path == NULL) return 2;
