@@ -27,11 +27,12 @@ opencloud workload inspect --socket /tmp/opencloud-workloads.sock hello
 opencloud workload logs --socket /tmp/opencloud-workloads.sock hello
 opencloud workload list --socket /tmp/opencloud-workloads.sock
 opencloud workload stop --socket /tmp/opencloud-workloads.sock hello
+opencloud workload delete --socket /tmp/opencloud-workloads.sock hello
 ```
 
 Arguments are passed as individual argv entries; no shell expansion or quoting occurs. Repeat `--arg` to supply more arguments. Optional `--cpu SEC` and `--memory BYTES` configure process limits. The supervisor refreshes active workloads and drains their combined stdout/stderr into a 4 KiB per-workload buffer; excess output is discarded and reported as truncated. Logs are retained in the state snapshot.
 
-The supervisor serializes requests and process lifecycle operations. It allows one supervisor to hold a given state file at a time using an advisory lock. The manager has a fixed capacity of 64 records; there is not yet a delete/reclaim operation. The service is foreground-only and should be managed by the host's service manager in production.
+The supervisor serializes requests and process lifecycle operations. It allows one supervisor to hold a given state file at a time using an advisory lock. The manager has a fixed capacity of 64 records. `workload delete` removes accepted or terminal records and reclaims their slots; running workloads must be stopped first. The service is foreground-only and should be managed by the host's service manager in production.
 
 ## Durable metadata and recovery
 
@@ -43,4 +44,4 @@ A workload that was marked running when the supervisor last saved state is resto
 
 This is a local hosted-process primitive, not a container or VM sandbox. It does not change UID/GID, create namespaces, apply cgroups, configure seccomp, restrict filesystem or network access, or provide a complete resource-isolation boundary. CPU-time and address-space rlimits are not equivalent to scheduler CPU quotas or resident-memory limits. Workloads run with the OpenCloud supervisor's OS permissions; run it as a dedicated unprivileged account and do not expose the socket to untrusted users.
 
-Native Windows process execution and Job Object resource controls are implemented and have a dedicated Windows integration test. The Windows supervisor now has a named-pipe service, current-user/SYSTEM access controls, a per-state-path local mutex, and version-2 durable metadata support. These paths are newly implemented and require CI validation; do not assume production readiness. Log separation, log rotation, workload deletion, restart policies, and remote workload control remain future work. Never treat a workload ID as authorization.
+Native Windows process execution and Job Object resource controls are implemented and have a dedicated Windows integration test. The Windows supervisor now has a named-pipe service, current-user/SYSTEM access controls, a per-state-path local mutex, and version-2 durable metadata support. These paths are newly implemented and require CI validation; do not assume production readiness. Log separation, log rotation, restart policies and remote workload control remain future work. Never treat a workload ID as authorization.
