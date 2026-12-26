@@ -141,7 +141,7 @@ static int validate_private_file(HANDLE file)
     if(needed==0U)goto done;
     user=(TOKEN_USER *)malloc(needed);
     if(!user||!GetTokenInformation(token,TokenUser,user,needed,&needed))goto done;
-    if(!EqualSid(owner,user->User.Sid))goto done;
+    if(owner==NULL||!EqualSid(owner,user->User.Sid))goto done;
     if(!GetSecurityDescriptorDacl(descriptor,&present,&dacl,&defaulted)||
        !present||dacl==NULL||
        !GetAclInformation(dacl,&acl_info,sizeof(acl_info),AclSizeInformation))goto done;
@@ -328,6 +328,7 @@ int opencloud_workload_supervisor_run(const char *pipe_path,const char *state_pa
     HANDLE mutex= NULL;
     opencloud_workload_manager *manager=NULL;
     int result=1;
+    int mutex_owned=0;
     size_t i;
     if(!pipe_name||!state_name||!is_local_pipe(pipe_name)||!should_continue)goto done;
     if(security_attributes(&sa,&descriptor)!=0)goto done;
@@ -345,6 +346,7 @@ int opencloud_workload_supervisor_run(const char *pipe_path,const char *state_pa
     {
         DWORD wait_result=WaitForSingleObject(mutex,0);
         if(wait_result!=WAIT_OBJECT_0&&wait_result!=WAIT_ABANDONED)goto done;
+        mutex_owned=1;
     }
     manager=(opencloud_workload_manager *)calloc(1U,sizeof(*manager));
     if(!manager)goto done;
@@ -396,7 +398,7 @@ int opencloud_workload_supervisor_run(const char *pipe_path,const char *state_pa
             (void)opencloud_workload_manager_stop(manager,manager->records[i].spec.workload_id,now_seconds());
     if(save_state(state_name,manager,&sa)!=0)result=1;
 done:
-    if(mutex){ReleaseMutex(mutex);CloseHandle(mutex);}
+    if(mutex){if(mutex_owned)ReleaseMutex(mutex);CloseHandle(mutex);}
     free(manager);free(mutex_name);free(pipe_name);free(state_name);
     if(descriptor)LocalFree(descriptor);
     return result;
